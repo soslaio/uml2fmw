@@ -4,7 +4,7 @@
 ###
 
 [app:main]
-use = egg:${project.name}
+use = egg:${project.package}
 
 pyramid.reload_templates = false
 pyramid.debug_authorization = false
@@ -12,7 +12,11 @@ pyramid.debug_notfound = false
 pyramid.debug_routematch = false
 pyramid.default_locale_name = en
 
-sqlalchemy.url = sqlite:///%(here)s/${project.name}.sqlite
+sqlalchemy.url = sqlite:///%(here)s/${project.package}.sqlite
+
+# Sessions: the secret comes from the SESSION_SECRET environment variable; cookies only over HTTPS.
+session.secure = true
+session.hours = 8
 
 [server:main]
 use = egg:waitress#main
@@ -25,7 +29,7 @@ port = 6543
 ###
 
 [loggers]
-keys = root, ${project.name}, sqlalchemy
+keys = root, ${project.package}, sqlalchemy
 
 [handlers]
 keys = console
@@ -37,10 +41,10 @@ keys = generic
 level = WARN
 handlers = console
 
-[logger_${project.name}]
+[logger_${project.package}]
 level = WARN
 handlers =
-qualname = ${project.name}
+qualname = ${project.package}
 
 [logger_sqlalchemy]
 level = WARN

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Structure of an Enterprise Architect "Publish > XMI 2.1" export. -->
+<xmi:XMI xmi:version="2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1" xmlns:xmi="http://schema.omg.org/spec/XMI/2.1">
+	<xmi:Documentation exporter="Enterprise Architect" exporterVersion="6.5"/>
+	<uml:Model xmi:type="uml:Model" name="EA_Model" visibility="public">
+		<packagedElement xmi:type="uml:Package" xmi:id="EAPK_Shop" name="Shop" visibility="public">
+			<packagedElement xmi:type="uml:Class" xmi:id="EAID_Customer" name="Customer" visibility="public">
+				<ownedAttribute xmi:type="uml:Property" xmi:id="EAID_Customer_name" name="name" visibility="private" isStatic="false" isReadOnly="false" isDerived="false" isOrdered="false" isUnique="true" isDerivedUnion="false">
+					<lowerValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI01" value="1"/>
+					<upperValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI02" value="1"/>
+					<type xmi:idref="EAJava_String"/>
+				</ownedAttribute>
+				<ownedAttribute xmi:type="uml:Property" xmi:id="EAID_Customer_vip" name="vip" visibility="private" isStatic="false">
+					<lowerValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI03" value="1"/>
+					<upperValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI04" value="1"/>
+					<defaultValue xmi:type="uml:LiteralString" xmi:id="EAID_LI05" value="false"/>
+					<type xmi:idref="EAJava_boolean"/>
+				</ownedAttribute>
+				<ownedAttribute xmi:type="uml:Property" xmi:id="EAID_Customer_counter" name="counter" visibility="private" isStatic="true">
+					<type xmi:idref="EAJava_int"/>
+				</ownedAttribute>
+			</packagedElement>
+			<packagedElement xmi:type="uml:Class" xmi:id="EAID_Order" name="Order" visibility="public">
+				<ownedAttribute xmi:type="uml:Property" xmi:id="EAID_Order_number" name="number" visibility="private">
+					<lowerValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI06" value="1"/>
+					<upperValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI07" value="1"/>
+					<type xmi:idref="EAJava_long"/>
+				</ownedAttribute>
+				<ownedAttribute xmi:type="uml:Property" xmi:id="EAID_dst_customer" name="customer" visibility="private" association="EAID_A1" aggregation="none">
+					<type xmi:idref="EAID_Customer"/>
+					<lowerValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI08" value="1"/>
+					<upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="EAID_LI09" value="1"/>
+				</ownedAttribute>
+				<ownedAttribute xmi:type="uml:Property" xmi:id="EAID_dst_products" name="products" visibility="private" association="EAID_A2" aggregation="none">
+					<type xmi:idref="EAID_Product"/>
+					<lowerValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI10" value="1"/>
+					<upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="EAID_LI11" value="-1"/>
+				</ownedAttribute>
+			</packagedElement>
+			<packagedElement xmi:type="uml:Class" xmi:id="EAID_Product" name="Product" visibility="public">
+				<ownedAttribute xmi:type="uml:Property" xmi:id="EAID_Product_name" name="name" visibility="private">
+					<type xmi:idref="EAnone_String"/>
+				</ownedAttribute>
+				<ownedAttribute xmi:type="uml:Property" xmi:id="EAID_Product_price" name="price" visibility="private">
+					<type xmi:idref="EAJava_double"/>
+				</ownedAttribute>
+			</packagedElement>
+			<packagedElement xmi:type="uml:Association" xmi:id="EAID_A1" visibility="public">
+				<memberEnd xmi:idref="EAID_dst_customer"/>
+				<memberEnd xmi:idref="EAID_src_orders"/>
+				<ownedEnd xmi:type="uml:Property" xmi:id="EAID_src_orders" name="orders" visibility="public" association="EAID_A1" aggregation="none">
+					<type xmi:idref="EAID_Order"/>
+					<lowerValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI12" value="0"/>
+					<upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="EAID_LI13" value="-1"/>
+				</ownedEnd>
+			</packagedElement>
+			<packagedElement xmi:type="uml:Association" xmi:id="EAID_A2" visibility="public">
+				<memberEnd xmi:idref="EAID_dst_products"/>
+				<memberEnd xmi:idref="EAID_src_p_orders"/>
+				<ownedEnd xmi:type="uml:Property" xmi:id="EAID_src_p_orders" visibility="public" association="EAID_A2" aggregation="none">
+					<type xmi:idref="EAID_Order"/>
+					<lowerValue xmi:type="uml:LiteralInteger" xmi:id="EAID_LI14" value="0"/>
+					<upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="EAID_LI15" value="-1"/>
+				</ownedEnd>
+			</packagedElement>
+		</packagedElement>
+	</uml:Model>
+	<xmi:Extension extender="Enterprise Architect" extenderID="6.5">
+		<elements>
+			<element xmi:idref="EAID_Product" xmi:type="uml:Class" name="Product" scope="public">
+				<properties documentation="Something we sell." isSpecification="false" sType="Class" nType="0" scope="public" stereotype="view_class"/>
+				<tags>
+					<tag xmi:id="EAID_TAG1" name="tablename" value="shop_products" modelElement="EAID_Product"/>
+				</tags>
+				<attributes>
+					<attribute xmi:idref="EAID_Product_price" name="price" scope="Private">
+						<documentation value="Unit price, taxes included."/>
+						<tags>
+							<tag xmi:id="EAID_TAG2" name="field_type" value="DecimalField"/>
+							<tag xmi:id="EAID_TAG3" name="max_digits" value="8"/>
+						</tags>
+					</attribute>
+				</attributes>
+			</element>
+			<element xmi:idref="EAID_Order" xmi:type="uml:Class" name="Order" scope="public">
+				<properties isSpecification="false" sType="Class" nType="0" scope="public" stereotype="view_class"/>
+			</element>
+		</elements>
+	</xmi:Extension>
+</xmi:XMI>

@@ -1,0 +1,31 @@
+package [[ app.java_package ]].security;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/** Rejects request bodies larger than MAX_REQUEST_BYTES (413). */
+@Component
+public class RequestSizeFilter extends OncePerRequestFilter {
+
+    private final long maxBytes;
+
+    public RequestSizeFilter(@Value("${app.max-request-bytes:1048576}") long maxBytes) {
+        this.maxBytes = maxBytes;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        if (request.getContentLengthLong() > maxBytes) {
+            JsonErrors.write(response, 413, "Request too large.");
+            return;
+        }
+        chain.doFilter(request, response);
+    }
+}

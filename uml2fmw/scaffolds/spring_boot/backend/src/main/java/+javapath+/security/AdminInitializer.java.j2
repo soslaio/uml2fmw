@@ -1,0 +1,49 @@
+package [[ app.java_package ]].security;
+
+import java.util.List;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+
+/** Creates the first administrator from ADMIN_USERNAME / ADMIN_PASSWORD when there is none. */
+@Component
+public class AdminInitializer implements ApplicationRunner {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AdminInitializer.class);
+
+    private final UserAccountRepository users;
+    private final PasswordEncoder encoder;
+
+    public AdminInitializer(UserAccountRepository users, PasswordEncoder encoder) {
+        this.users = users;
+        this.encoder = encoder;
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        if (users.countActiveWithRoleExcept(Permissions.ADMIN, -1L) > 0) {
+            return;
+        }
+        String username = System.getenv("ADMIN_USERNAME");
+        String password = System.getenv("ADMIN_PASSWORD");
+        if (username == null || username.isBlank() || password == null || password.isBlank()) {
+            LOG.warn("There is no administrator. Set ADMIN_USERNAME and ADMIN_PASSWORD and restart the application.");
+            return;
+        }
+        List<String> problems = PasswordPolicy.problems(password, username);
+        if (!problems.isEmpty()) {
+            throw new IllegalStateException("ADMIN_PASSWORD not accepted: " + String.join(" ", problems));
+        }
+        UserAccount user = users.findByUsername(username).orElseGet(UserAccount::new);
+        user.setUsername(username);
+        user.setPasswordHash(encoder.encode(password));
+        user.setActive(true);
+        user.setRoles(Set.of(Permissions.ADMIN));
+        users.save(user);
+        LOG.info("Administrator \"{}\" created.", username);
+    }
+}

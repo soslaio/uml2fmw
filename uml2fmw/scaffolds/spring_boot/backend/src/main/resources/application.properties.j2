@@ -1,0 +1,38 @@
+# [[ project.name ]]: settings. Values in ${...} come from environment variables (with defaults).
+spring.application.name=[[ app.artifact_id ]]
+server.port=${PORT:8000}
+# Behind a proxy/load balancer: trust its X-Forwarded-* headers (client address, HTTPS).
+server.forward-headers-strategy=native
+
+# Database: DATABASE_URL (see Application.java); by default, an H2 database file in ./data.
+spring.datasource.url=jdbc:h2:file:./data/app
+spring.datasource.username=sa
+spring.datasource.password=
+# The schema is created by Flyway (src/main/resources/db/migration/<database>); Hibernate only checks it.
+spring.flyway.locations=classpath:db/migration/{vendor}
+spring.jpa.hibernate.ddl-auto=validate
+spring.jpa.open-in-view=false
+spring.jpa.properties.hibernate.globally_quoted_identifiers=true
+
+# Sessions: HttpOnly cookie, ends after SESSION_IDLE_MINUTES without requests or SESSION_HOURS.
+server.servlet.session.timeout=${SESSION_IDLE_MINUTES:60}m
+server.servlet.session.cookie.name=SESSION
+server.servlet.session.cookie.http-only=true
+server.servlet.session.cookie.same-site=lax
+server.servlet.session.cookie.secure=${COOKIE_SECURE:false}
+app.session-hours=${SESSION_HOURS:8}
+
+# Sign-in attempts: an account is locked after LOGIN_MAX_FAILURES failures (an address after
+# LOGIN_MAX_FAILURES_PER_IP) for LOGIN_LOCK_MINUTES.
+app.login-max-failures=${LOGIN_MAX_FAILURES:5}
+app.login-max-failures-per-ip=${LOGIN_MAX_FAILURES_PER_IP:50}
+app.login-lock-minutes=${LOGIN_LOCK_MINUTES:15}
+# Largest accepted request body.
+app.max-request-bytes=${MAX_REQUEST_BYTES:1048576}
+
+# Built frontend served at the root of the site.
+app.frontend-dist=${FRONTEND_DIST:../frontend/dist}
+
+spring.mvc.problemdetails.enabled=false
+server.error.whitelabel.enabled=false
+server.error.include-message=never

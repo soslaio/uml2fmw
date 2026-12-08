@@ -1,0 +1,182 @@
+"""Views of ${project.name}: list, detail, create, update and delete pages for each model.
+
+Every page requires signing in, and the permission of the model for the action (Django's model
+permissions, given to the roles in roles.py): view, add, change or delete.
+"""
+
+from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
+from django.db.models import ProtectedError, RestrictedError
+from django.shortcuts import redirect
+from django.urls import reverse
+from django.views import generic
+
+from . import forms, models
+
+APP_NAME = '${app.label}'
+APP_TITLE = ${structure: repr(app.verbose_name)}
+ACTIONS = ('list', 'create', 'detail', 'update', 'delete')
+
+
+def display_fields(model, in_list=False):
+    """Fields shown in the pages: the model's own fields and many-to-many relationships."""
+    fields = [f for f in model._meta.get_fields()
+              if not f.auto_created and (f.concrete or f.many_to_many) and not (in_list and f.many_to_many)]
+    return fields[:6] if in_list else fields
+
+
+def display_value(obj, field):
+    """Value of ``field`` in ``obj`` as shown to users."""
+    if field.choices:
+        return getattr(obj, 'get_%s_display' % field.name)()
+    if field.many_to_many:
+        return ', '.join(str(related) for related in getattr(obj, field.name).all())
+    return getattr(obj, field.name)
+
+
+class AppContextMixin:
+    """Adds the application title to the context."""
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['app_title'] = APP_TITLE
+        return context
+
+
+def permission(model, action):
+    """Name of Django's permission to do ``action`` ('view', 'add', 'change', 'delete') on ``model``."""
+    return '%s.%s_%s' % (model._meta.app_label, action, model._meta.model_name)
+
+
+class CrudMixin(LoginRequiredMixin, PermissionRequiredMixin, AppContextMixin):
+    """Access control, context and URLs shared by the pages of every model."""
+
+    url_prefix = None  # Prefix of the URL names of the model, e.g. 'book' for 'book-list'.
+    permission_action = 'view'
+
+    def get_permission_required(self):
+        return [permission(self.model, self.permission_action)]
+
+    def url_name(self, action):
+        return '%s:%s-%s' % (APP_NAME, self.url_prefix, action)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        meta = self.model._meta
+        user = self.request.user
+        context['verbose_name'] = meta.verbose_name
+        context['verbose_name_plural'] = meta.verbose_name_plural
+        context['urls'] = {action: self.url_name(action) for action in ACTIONS}
+        context['can'] = {'create': user.has_perm(permission(self.model, 'add')),
+                          'update': user.has_perm(permission(self.model, 'change')),
+                          'delete': user.has_perm(permission(self.model, 'delete'))}
+        return context
+
+
+class ObjectListView(CrudMixin, generic.ListView):
+    template_name = APP_NAME + '/object_list.html'
+    paginate_by = 25
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        return queryset if queryset.ordered else queryset.order_by('pk')
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        fields = display_fields(self.model, in_list=True)
+        context['columns'] = [field.verbose_name for field in fields]
+        context['rows'] = [(obj, [display_value(obj, field) for field in fields])
+                           for obj in context['object_list']]
+        return context
+
+
+class ObjectDetailView(CrudMixin, generic.DetailView):
+    template_name = APP_NAME + '/object_detail.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['fields'] = [(field.verbose_name, display_value(self.object, field))
+                             for field in display_fields(self.model)]
+        return context
+
+
+class ObjectFormMixin(CrudMixin):
+    template_name = APP_NAME + '/object_form.html'
+    success_message = 'The %s was saved.'
+
+    def get_success_url(self):
+        return reverse(self.url_name('detail'), args=[self.object.pk])
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        messages.success(self.request, self.success_message % self.model._meta.verbose_name)
+        return response
+
+
+class ObjectCreateView(ObjectFormMixin, generic.CreateView):
+    permission_action = 'add'
+
+
+class ObjectUpdateView(ObjectFormMixin, generic.UpdateView):
+    permission_action = 'change'
+
+
+class ObjectDeleteView(CrudMixin, generic.DeleteView):
+    template_name = APP_NAME + '/object_confirm_delete.html'
+    permission_action = 'delete'
+
+    def get_success_url(self):
+        return reverse(self.url_name('list'))
+
+    def form_valid(self, form):
+        try:
+            response = super().form_valid(form)
+        except (ProtectedError, RestrictedError) as error:
+            related = ', '.join(sorted(set(str(obj) for obj in error.args[1]))[:10])
+            messages.error(self.request, 'This %s cannot be deleted because other records reference it: %s.'
+                           % (self.model._meta.verbose_name, related))
+            return redirect(self.url_name('detail'), self.object.pk)
+        messages.success(self.request, 'The %s was deleted.' % self.model._meta.verbose_name)
+        return response
+
+
+class HomeView(LoginRequiredMixin, AppContextMixin, generic.TemplateView):
+    template_name = APP_NAME + '/home.html'
+    models = [<tal:m repeat="model app.view_models">
+        (models.${model.name}, '${model.url_path}'),</tal:m>
+    ]
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['entries'] = [(model._meta.verbose_name_plural, '%s:%s-list' % (APP_NAME, prefix))
+                              for model, prefix in self.models
+                              if self.request.user.has_perm(permission(model, 'view'))]
+        return context
+<tal:m repeat="model app.view_models">
+
+class ${model.name}List(ObjectListView):
+    model = models.${model.name}
+    url_prefix = '${model.url_path}'
+
+
+class ${model.name}Detail(ObjectDetailView):
+    model = models.${model.name}
+    url_prefix = '${model.url_path}'
+
+
+class ${model.name}Create(ObjectCreateView):
+    model = models.${model.name}
+    form_class = forms.${model.name}Form
+    url_prefix = '${model.url_path}'
+
+
+class ${model.name}Update(ObjectUpdateView):
+    model = models.${model.name}
+    form_class = forms.${model.name}Form
+    url_prefix = '${model.url_path}'
+
+
+class ${model.name}Delete(ObjectDeleteView):
+    model = models.${model.name}
+    url_prefix = '${model.url_path}'
+</tal:m>

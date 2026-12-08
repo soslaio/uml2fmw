@@ -9,7 +9,7 @@ with open(os.path.join(here, 'CHANGES.txt')) as f:
     CHANGES = f.read()
 
 requires = [
-    'pyramid',
+    'pyramid>=2.0',
     'pyramid_jinja2',
     'pyramid_debugtoolbar',
     'pyramid_tm',
@@ -19,6 +19,7 @@ requires = [
     'waitress',
     'colanderalchemy',
     'deform',
+    'argon2-cffi',
     ]
 
 tests_require = [
@@ -27,7 +28,7 @@ tests_require = [
     'pytest-cov',
     ]
 
-setup(name='${project.name}',
+setup(name='${project.package}',
       version='0.0',
       description='${project.name}',
       long_description=README + '\n\n' + CHANGES,
@@ -50,8 +51,9 @@ setup(name='${project.name}',
       install_requires=requires,
       entry_points="""\
       [paste.app_factory]
-      main = ${project.name}:main
+      main = ${project.package}:main
       [console_scripts]
-      initialize_${project.name}_db = ${project.name}.scripts.initializedb:main
+      initialize_${project.package}_db = ${project.package}.scripts.initializedb:main
+      ${project.package}_users = ${project.package}.scripts.users:main
       """,
       )

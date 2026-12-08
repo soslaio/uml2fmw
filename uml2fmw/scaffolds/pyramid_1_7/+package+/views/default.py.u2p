@@ -1,0 +1,39 @@
+import colander
+from deform import Button, Form
+from deform.widget import HiddenWidget
+from pyramid.view import view_config
+
+from ..models import *
+<tal:def define="view_classes project.classes.view_classes">
+
+#: Pages of the forms: (route name, title).
+PAGES = [<tal:rep repeat="classe view_classes">
+    (${structure: repr(classe.lower_name)}, ${structure: repr(classe.title)}),</tal:rep>
+]
+
+
+def with_csrf_token(schema, request):
+    """Copy of a colander schema with the session's CSRF token (every POST must send it)."""
+    schema = schema.clone()
+    schema.add(colander.SchemaNode(colander.String(), name='csrf_token', widget=HiddenWidget(),
+                                   default=request.session.get_csrf_token()))
+    return schema
+
+
+@view_config(route_name='home', renderer='../templates/home.jinja2')
+def home_view(request):
+    """View da página principal: forms the user's roles allow."""
+    return {'pages': [(name, title) for name, title in PAGES if request.has_permission(name + ':create')]}
+
+<tal:rep repeat="classe view_classes">
+@view_config(route_name='${classe.lower_name}', renderer='../templates/default.jinja2',
+             permission='${classe.lower_name}:create')
+def ${classe.lower_name}_view(request):
+    """View da classe ${classe.lower_name}."""
+    schema = with_csrf_token(${classe.name}.__colanderalchemy__, request)
+    bt = Button(name='enviar', value='Enviar')
+    form = Form(schema, buttons=(bt,))
+
+    return {'form': form.render()}
+</tal:rep>
+</tal:def>

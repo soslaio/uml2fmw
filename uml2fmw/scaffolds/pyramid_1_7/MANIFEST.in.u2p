@@ -1,2 +1,2 @@
 include *.txt *.ini *.cfg *.rst
-recursive-include ${project.name} *.ico *.png *.css *.gif *.jpg *.jinja2 *.pt *.txt *.mak *.mako *.js *.html *.xml
+recursive-include ${project.package} *.ico *.png *.css *.gif *.jpg *.jinja2 *.pt *.txt *.mak *.mako *.js *.html *.xml

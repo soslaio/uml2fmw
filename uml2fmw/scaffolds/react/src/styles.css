@@ -1,0 +1,48 @@
+:root {
+  --accent: #0b5cad;
+  --danger: #b00020;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: #222;
+}
+body { margin: 0; }
+header { background: var(--accent); }
+nav { max-width: 1040px; margin: 0 auto; padding: 0.75rem 1rem; display: flex; flex-wrap: wrap; gap: 1.25rem; }
+nav a { color: #fff; text-decoration: none; }
+nav a.active { text-decoration: underline; }
+nav .brand { font-weight: bold; margin-right: auto; }
+main { max-width: 1040px; margin: 0 auto; padding: 1rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border-bottom: 1px solid #ddd; padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; }
+dl div { margin-bottom: 0.6rem; }
+dt { font-weight: bold; }
+dd { margin-left: 0; white-space: pre-wrap; }
+.cards { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
+.cards li { border: 1px solid #ddd; border-radius: 6px; padding: 1rem; }
+.cards a { font-weight: bold; font-size: 1.1rem; }
+.field { margin-bottom: 0.9rem; display: flex; flex-direction: column; max-width: 560px; }
+.field label { font-weight: bold; margin-bottom: 0.2rem; }
+.field input[type='checkbox'] { align-self: flex-start; }
+input, select, textarea { font: inherit; padding: 0.35rem; }
+textarea.code { font-family: ui-monospace, monospace; }
+.help { color: #666; }
+.field-error { color: var(--danger); }
+.button, button { display: inline-block; padding: 0.45rem 0.9rem; border: 0; border-radius: 4px; background: var(--accent);
+                  color: #fff; text-decoration: none; cursor: pointer; font-size: 1rem; }
+button:disabled { opacity: 0.5; cursor: default; }
+.danger { background: var(--danger); }
+.actions { display: flex; gap: 0.6rem; }
+.message { padding: 0.6rem 0.8rem; border-radius: 4px; }
+.message.success { background: #e6f4ea; }
+.message.error { background: #fde8eb; }
+.pagination { margin-top: 1rem; display: flex; gap: 1rem; align-items: center; }
+header { display: flex; flex-wrap: wrap; align-items: center; }
+header nav:first-child { flex: 1; }
+.user-menu { max-width: none; margin: 0; }
+button.link { background: none; padding: 0; color: #fff; text-decoration: underline; font-size: inherit; }
+.login { max-width: 360px; margin: 3rem auto; }
+.checkbox { display: block; font-weight: normal; }
+fieldset.field { border: 0; padding: 0; }
+fieldset.field legend { font-weight: bold; margin-bottom: 0.2rem; }
+.filters { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+td.code { font-family: ui-monospace, monospace; font-size: 0.85rem; max-width: 320px; overflow-wrap: anywhere; }
+.message { background: #eef3fb; }

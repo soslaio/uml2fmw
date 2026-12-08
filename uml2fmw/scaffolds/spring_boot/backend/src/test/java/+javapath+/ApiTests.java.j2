@@ -1,0 +1,80 @@
+package [[ app.java_package ]];
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Map;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import tools.jackson.databind.JsonNode;
+
+/** The generated API: a create/read/update/list/delete round trip for every model (as an administrator). */
+class ApiTests extends TestSupport {
+
+    @Test
+    void health() throws Exception {
+        Response response = anonymous().get("/api/health");
+        assertEquals(200, response.status());
+        assertEquals("ok", response.json().get("status").asString());
+    }
+
+    @ParameterizedTest
+    @MethodSource("endpoints")
+    void emptyList(String endpoint) throws Exception {
+        Response response = admin().get("/api/" + endpoint);
+        assertEquals(200, response.status(), response.body());
+        assertEquals(0, response.json().get("total").asInt());
+        assertEquals(0, response.json().get("items").size());
+    }
+
+    @ParameterizedTest
+    @MethodSource("endpoints")
+    void crudRoundTrip(String endpoint) throws Exception {
+        Client admin = admin();
+        Factory factory = new Factory(admin);
+        JsonNode created = factory.create(endpoint);
+        String url = "/api/" + endpoint + "/" + value(created.get(Spec.MODELS.get(endpoint).pk()));
+
+        assertEquals(created, admin.get(url).json());
+
+        JsonNode listed = admin.get("/api/" + endpoint + "?limit=1000").json();
+        assertTrue(listed.get("total").asInt() >= 1);
+        boolean found = false;
+        for (JsonNode item : listed.get("items")) {
+            found |= item.equals(created);
+        }
+        assertTrue(found, "created object not listed");
+
+        Spec.FieldSpec update = Spec.MODELS.get(endpoint).update();
+        if (update != null) {
+            Object value = factory.sample(update.kind(), update.options());
+            Response response = admin.patch(url, Map.of(update.name(), value));
+            assertEquals(200, response.status(), response.body());
+            assertEquals(response.json().get(update.name()), admin.get(url).json().get(update.name()));
+        }
+
+        assertEquals(204, admin.delete(url).status());
+        assertEquals(404, admin.get(url).status());
+    }
+
+    @ParameterizedTest
+    @MethodSource("endpoints")
+    void missingObject(String endpoint) throws Exception {
+        Client admin = admin();
+        String url = "/api/" + endpoint + "/" + missingPk(endpoint);
+        assertEquals(404, admin.get(url).status());
+        assertEquals(404, admin.delete(url).status());
+    }
+
+    @ParameterizedTest
+    @MethodSource("endpoints")
+    void invalidDataIsRejected(String endpoint) throws Exception {
+        Spec.ModelSpec spec = Spec.MODELS.get(endpoint);
+        boolean required = spec.fields().stream().anyMatch(Spec.FieldSpec::required)
+                || spec.refs().stream().anyMatch(Spec.RefSpec::required);
+        Assumptions.assumeTrue(required, endpoint + " has no required fields");
+        assertEquals(422, admin().post("/api/" + endpoint, Map.of()).status());
+    }
+}

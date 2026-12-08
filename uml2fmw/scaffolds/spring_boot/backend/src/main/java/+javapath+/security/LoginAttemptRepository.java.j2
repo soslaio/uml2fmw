@@ -1,0 +1,18 @@
+package [[ app.java_package ]].security;
+
+import java.time.LocalDateTime;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface LoginAttemptRepository extends JpaRepository<LoginAttempt, Long> {
+
+    @Query("select max(a.at) from LoginAttempt a where a.username = :username and a.success = true")
+    LocalDateTime lastSuccess(@Param("username") String username);
+
+    @Query("select count(a) from LoginAttempt a where a.username = :username and a.success = false and a.at > :since")
+    long failuresOfUser(@Param("username") String username, @Param("since") LocalDateTime since);
+
+    @Query("select count(a) from LoginAttempt a where a.ipAddress = :ip and a.success = false and a.at > :since")
+    long failuresOfAddress(@Param("ip") String ip, @Param("since") LocalDateTime since);
+}

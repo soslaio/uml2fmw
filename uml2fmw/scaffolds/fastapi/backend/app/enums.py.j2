@@ -1,0 +1,20 @@
+"""Enumerations of [[ project.name ]], generated from the UML model by uml2fmw."""
+[% if app.choices %]
+
+import enum
+[% endif %]
+[% for choices in app.choices %]
+
+
+class [[ choices.name ]](str, enum.Enum):
+[% if choices.docstring %]
+    [[ choices.docstring ]]
+
+[% endif %]
+[% for line in choices.lines %]
+    [[ line ]]
+[% endfor %]
+[% if not choices.lines %]
+    pass
+[% endif %]
+[% endfor %]

@@ -1,0 +1,12 @@
+from django.apps import AppConfig
+
+
+class ${app.config_class}(AppConfig):
+    default_auto_field = 'django.db.models.BigAutoField'
+    name = '${app.label}'
+    verbose_name = ${structure: repr(app.verbose_name)}
+
+    def ready(self):
+        # Keep the roles (groups) in sync with roles.py after each 'migrate'.
+        from . import security
+        security.connect(self)

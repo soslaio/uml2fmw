@@ -1,0 +1,130 @@
+package [[ app.java_package ]].config;
+
+import [[ app.java_package ]].security.Permissions;
+import [[ app.java_package ]].security.RequestSizeFilter;
+import [[ app.java_package ]].security.SessionUserFilter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+
+/**
+ * Access control of the API.
+ *
+ * <ul>
+ * <li>Signing in (POST /api/auth/login) creates a session (HttpOnly cookie).</li>
+ * <li>Every /api endpoint requires a signed-in user; the endpoints of the models require the permissions of
+ * Permissions (GET: view, POST: create, PATCH: update, DELETE: delete); users and audit log: administrators.</li>
+ * <li>Requests that change data must send the session's CSRF token in the X-CSRF-Token header.</li>
+ * </ul>
+ */
+@Configuration
+public class SecurityConfig {
+
+    /** No inline scripts or styles, no third-party resources, no framing. */
+    static final String CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            + "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
+            + "frame-ancestors 'none'";
+    private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
+    private static final Map<String, HttpMethod> ACTIONS = Map.of("view", HttpMethod.GET, "create", HttpMethod.POST,
+            "update", HttpMethod.PATCH, "delete", HttpMethod.DELETE);
+
+    /** CSRF protection applies to requests that change data in a session (anonymous requests get 401). */
+    static final RequestMatcher CSRF_PROTECTED = request -> !SAFE_METHODS.contains(request.getMethod())
+            && request.getSession(false) != null && !"/api/auth/login".equals(request.getServletPath());
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return PasswordEncoderFactories.createDelegatingPasswordEncoder();  // bcrypt
+    }
+
+    @Bean
+    public SecurityContextRepository securityContextRepository() {
+        return new HttpSessionSecurityContextRepository();
+    }
+
+    @Bean
+    public CsrfTokenRepository csrfTokenRepository() {
+        HttpSessionCsrfTokenRepository repository = new HttpSessionCsrfTokenRepository();
+        repository.setHeaderName("X-CSRF-Token");
+        return repository;
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, SessionUserFilter sessionUserFilter,
+                                                   RequestSizeFilter requestSizeFilter,
+                                                   SecurityContextRepository contexts,
+                                                   CsrfTokenRepository csrfTokens) throws Exception {
+        http.authorizeHttpRequests(authorize -> {
+            authorize.requestMatchers("/api/auth/login", "/api/health").permitAll();
+            authorize.requestMatchers("/api/users", "/api/users/**", "/api/audit", "/api/audit/**")
+                    .hasAuthority(Permissions.ADMIN);
+            Permissions.PERMISSIONS.forEach((resource, actions) -> actions.forEach((action, roles) -> {
+                String[] allowed = roles.toArray(String[]::new);
+                String collection = "/api/" + resource;
+                String item = collection + "/*";
+                switch (action) {
+                    case "view" -> authorize.requestMatchers(HttpMethod.GET, collection, item).hasAnyAuthority(allowed);
+                    case "create" -> authorize.requestMatchers(HttpMethod.POST, collection).hasAnyAuthority(allowed);
+                    default -> authorize.requestMatchers(ACTIONS.get(action), item).hasAnyAuthority(allowed);
+                }
+            }));
+            authorize.requestMatchers("/api/**").authenticated();
+            authorize.anyRequest().permitAll();  // the frontend
+        });
+        http.securityContext(context -> context.securityContextRepository(contexts));
+        http.csrf(csrf -> csrf.csrfTokenRepository(csrfTokens)
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                .requireCsrfProtectionMatcher(CSRF_PROTECTED));
+        http.exceptionHandling(errors -> errors
+                .authenticationEntryPoint((request, response, error) ->
+                        write(response, 401, "Authentication required."))
+                .accessDeniedHandler((request, response, error) -> write(response, 403,
+                        error instanceof CsrfException ? "Missing or invalid CSRF token."
+                                : "You don't have permission to do this.")));
+        http.headers(headers -> headers
+                .contentSecurityPolicy(csp -> csp.policyDirectives(CSP))
+                .frameOptions(frame -> frame.deny())
+                .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.SAME_ORIGIN))
+                .addHeaderWriter(new StaticHeadersWriter("Permissions-Policy",
+                        "camera=(), microphone=(), geolocation=(), payment=()"))
+                .addHeaderWriter(new StaticHeadersWriter("Cross-Origin-Opener-Policy", "same-origin")));
+        http.formLogin(AbstractHttpConfigurer::disable);
+        http.httpBasic(AbstractHttpConfigurer::disable);
+        http.logout(AbstractHttpConfigurer::disable);
+        http.requestCache(AbstractHttpConfigurer::disable);
+        http.addFilterAfter(sessionUserFilter, SecurityContextHolderFilter.class);
+        http.addFilterBefore(requestSizeFilter, SecurityContextHolderFilter.class);
+        return http.build();
+    }
+
+    private static void write(HttpServletResponse response, int status, String detail) throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write("{\"detail\": \"" + detail + "\"}");
+    }
+
+    static boolean isApi(HttpServletRequest request) {
+        return request.getServletPath().startsWith("/api/");
+    }
+}

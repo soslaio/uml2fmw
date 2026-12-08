@@ -1,0 +1,76 @@
+"""Pydantic schemas of the [[ project.name ]] API, generated from the UML model by uml2fmw.
+
+For each model: <Model>Create (POST body), <Model>Update (PATCH body, every field optional)
+and <Model>Read (responses). Related objects are returned as {pk, label} references.
+"""
+
+[% for module in app.schemas_imports %]
+import [[ module ]]
+[% endfor %]
+import typing
+import uuid
+import warnings
+
+import sqlalchemy as sa
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+[% if app.uses_enums %]
+
+from . import enums
+[% endif %]
+
+# Fields named like deprecated Pydantic v1 methods ('copy', 'json'...) are fine in Pydantic v2.
+warnings.filterwarnings('ignore', message='Field name ".*" in ".*" shadows an attribute in parent',
+                        category=UserWarning)
+
+T = typing.TypeVar('T')
+
+
+class Schema(BaseModel):
+    model_config = ConfigDict(from_attributes=True, protected_namespaces=())
+
+
+class ObjectRef(Schema):
+    """Reference to a related object."""
+
+    pk: typing.Union[int, uuid.UUID, str]
+    label: str
+
+    @model_validator(mode='before')
+    @classmethod
+    def from_object(cls, data):
+        if hasattr(data, '__table__'):  # SQLAlchemy object
+            return {'pk': sa.inspect(data).identity[0], 'label': str(data)}
+        return data
+
+
+class Paginated(Schema, typing.Generic[T]):
+    """A page of a list."""
+
+    items: list[T]
+    total: int
+[% for model in app.api_models %]
+
+
+class [[ model.name ]]Create(Schema):
+[% for field in model.create_fields %]
+    [[ field.create_declaration ]]
+[% endfor %]
+[% if not model.create_fields %]
+    pass
+[% endif %]
+
+
+class [[ model.name ]]Update(Schema):
+[% for field in model.update_fields %]
+    [[ field.update_declaration ]]
+[% endfor %]
+[% if not model.update_fields %]
+    pass
+[% endif %]
+
+
+class [[ model.name ]]Read(Schema):
+[% for line in model.read_lines %]
+    [[ line ]]
+[% endfor %]
+[% endfor %]

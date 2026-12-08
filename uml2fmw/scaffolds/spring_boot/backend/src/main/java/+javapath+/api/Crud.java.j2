@@ -1,0 +1,142 @@
+package [[ app.java_package ]].api;
+
+import [[ app.java_package ]].domain.Identified;
+import [[ app.java_package ]].security.AuditService;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validator;
+import java.lang.reflect.RecordComponent;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.exc.MismatchedInputException;
+
+/** Operations shared by the controllers: parsing and validating bodies, references, saving and auditing. */
+@Component
+public class Crud {
+
+    private final ObjectMapper mapper;
+    private final Validator validator;
+    private final AuditService audit;
+
+    public Crud(ObjectMapper mapper, Validator validator, AuditService audit) {
+        this.mapper = mapper;
+        this.validator = validator;
+        this.audit = audit;
+    }
+
+    /** Body of a request converted to ``type`` and validated (422 otherwise). */
+    public <T> T parse(JsonNode body, Class<T> type) {
+        if (body == null || !body.isObject()) {
+            throw new ValidationFailed(List.of(Map.of("type", "model_type", "loc", List.of("body"),
+                    "msg", "The body must be a JSON object.")));
+        }
+        T data;
+        try {
+            data = mapper.treeToValue(body, type);
+        } catch (MismatchedInputException error) {
+            String field = error.getPath().isEmpty() ? "" : error.getPath().get(0).getPropertyName();
+            throw new ValidationFailed(field == null ? "" : field, "Invalid value.");
+        } catch (JacksonException error) {
+            throw new ValidationFailed("", "Invalid data: " + error.getOriginalMessage());
+        }
+        List<Map<String, Object>> errors = new ArrayList<>();
+        for (ConstraintViolation<T> violation : validator.validate(data)) {
+            String property = violation.getPropertyPath().iterator().next().getName();
+            errors.add(Map.of("type", "value_error", "loc", List.of("body", jsonName(type, property)),
+                    "msg", violation.getMessage()));
+        }
+        if (!errors.isEmpty()) {
+            throw new ValidationFailed(errors);
+        }
+        return data;
+    }
+
+    private static String jsonName(Class<?> type, String component) {
+        if (type.isRecord()) {
+            for (RecordComponent item : type.getRecordComponents()) {
+                // @JsonProperty is propagated to the accessor of the record component.
+                JsonProperty property = item.getAccessor().getAnnotation(JsonProperty.class);
+                if (item.getName().equals(component) && property != null) {
+                    return property.value();
+                }
+            }
+        }
+        return component;
+    }
+
+    public <T, K> T find(JpaRepository<T, K> repository, K pk, String name) {
+        return repository.findById(pk).orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, name + " " + pk + " not found."));
+    }
+
+    /** Related object written as its primary key (422 if it doesn't exist). */
+    public <T, K> T reference(JpaRepository<T, K> repository, K pk, String field) {
+        if (pk == null) {
+            return null;
+        }
+        return repository.findById(pk).orElseThrow(() -> new ValidationFailed(field, "Object " + pk + " not found."));
+    }
+
+    /** Related objects written as their primary keys (422 if some don't exist). */
+    public <T, K> List<T> references(JpaRepository<T, K> repository, Collection<K> pks, String field) {
+        if (pks == null) {
+            return new ArrayList<>();
+        }
+        List<K> unique = new ArrayList<>(new LinkedHashSet<>(pks));
+        List<T> found = repository.findAllById(unique);
+        if (found.size() != unique.size()) {
+            throw new ValidationFailed(field, "Some of the objects don't exist.");
+        }
+        return new ArrayList<>(found);
+    }
+
+    public JsonNode readJson(String text) {
+        return text == null ? null : mapper.readTree(text);
+    }
+
+    public String writeJson(JsonNode value) {
+        return value == null || value.isNull() ? null : mapper.writeValueAsString(value);
+    }
+
+    /** Save ``entity`` and record the change in the audit log (409 if a database constraint is violated). */
+    public <T extends Identified, K> T save(JpaRepository<T, K> repository, T entity, String resource,
+                                           Changes changes) {
+        T saved;
+        try {
+            saved = repository.saveAndFlush(entity);
+        } catch (DataIntegrityViolationException error) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The data violates a database constraint. ("
+                    + error.getMostSpecificCause().getMessage() + ")");
+        }
+        if (changes.isCreating() || !changes.isEmpty()) {
+            audit.record(changes.isCreating() ? "create" : "update", resource, saved.primaryKey(), saved.toString(),
+                    changes.values());
+        }
+        return saved;
+    }
+
+    /** Delete ``entity`` and record it (409 if other records reference it). */
+    public <T extends Identified, K> void delete(JpaRepository<T, K> repository, T entity, String resource) {
+        Object pk = entity.primaryKey();
+        String label = entity.toString();
+        try {
+            repository.delete(entity);
+            repository.flush();
+        } catch (DataIntegrityViolationException error) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This record cannot be deleted because other records reference it.");
+        }
+        audit.record("delete", resource, pk, label, null);
+    }
+}

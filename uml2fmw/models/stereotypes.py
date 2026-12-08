@@ -1,30 +1,22 @@
 # -*- coding: utf-8 -*-
-"""Classe que representa os estereótipos do modelo UML."""
+"""Stereotypes of UML elements."""
 
-import logging
-from base import Base
-from gentle.base import ListBase
-logger = logging.getLogger('stereotypes')
+from ..containers import ListBase
+from .base import Base
 
 
 class Stereotype(Base):
-    """Representação de um esteriótipo."""
+    """A stereotype applied to a UML element."""
 
 
 class Stereotypes(ListBase):
-    """Lista de estereótipos de um objeto."""
-    def __init__(self, xmlobj=None, data=None):
-        if xmlobj is not None:
-            self.__stereotypes = list()
-            xmlstereotypes = xmlobj.iterdescendants(tag="Stereotype")
+    """Stereotypes applied to an element."""
 
-            if xmlstereotypes is not None:
-                for xmlstereotype in xmlstereotypes:
-                    xml_attributes = xmlstereotype.attrib
-                    stereotype = Stereotype(xml_attributes)
-                    self.__stereotypes.append(stereotype)
-        else:
-            self.__stereotypes = data
+    def has(self, name):
+        """Whether a stereotype called ``name`` (case-insensitive) is applied."""
+        name = name.lower()
+        return any(s.name.lower() == name for s in self)
 
-        # Instancia a classe superior.
-        super(Stereotypes, self).__init__(self.__stereotypes, Stereotypes)
+    @property
+    def names(self):
+        return [s.name for s in self]

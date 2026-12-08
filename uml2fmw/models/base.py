@@ -1,24 +1,19 @@
 # -*- coding: utf-8 -*-
-"""Classes-base herdadas por outras classes da aplicação."""
+"""Base class shared by every UML model object."""
 
 
 class Base(object):
-    """Classe base para as classes de dados."""
+    """Common data of UML elements: identifier, name and documentation."""
 
-    def __init__(self, xml_attributes):
-        self.xml_attributes = xml_attributes
+    def __init__(self, id=None, name='', documentation=''):
+        self.id = id
+        self.name = name or ''
+        self.documentation = documentation or ''
 
-    @property
-    def id(self):
-        """ID do objeto."""
-        return self.xml_attributes['Id']
+    def __repr__(self):
+        return '<%s %r>' % (type(self).__name__, self.name)
 
     @property
     def lower_name(self):
-        """Nome do objeto em caixa baixa."""
+        """Name in lower case."""
         return self.name.lower()
-
-    @property
-    def name(self):
-        """Nome do objeto."""
-        return self.xml_attributes['Name'] if 'Name' in self.xml_attributes.keys() else ''

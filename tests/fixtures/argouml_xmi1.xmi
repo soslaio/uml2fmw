@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<XMI xmi.version="1.2" xmlns:UML="org.omg.xmi.namespace.UML" timestamp="Mon Jan 01 00:00:00 UTC 2024">
+  <XMI.header><XMI.documentation><XMI.exporter>ArgoUML (using Netbeans XMI Writer version 1.0)</XMI.exporter></XMI.documentation></XMI.header>
+  <XMI.content>
+    <UML:Model xmi.id="m1" name="untitledModel" isSpecification="false" isRoot="false" isLeaf="false" isAbstract="false"/>
+  </XMI.content>
+</XMI>

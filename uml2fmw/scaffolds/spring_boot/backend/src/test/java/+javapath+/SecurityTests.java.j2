@@ -1,0 +1,261 @@
+package [[ app.java_package ]];
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import [[ app.java_package ]].security.Permissions;
+import [[ app.java_package ]].security.UserAccount;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import tools.jackson.databind.JsonNode;
+
+/** Access control and security features of the generated API. */
+class SecurityTests extends TestSupport {
+
+    static final List<String> ROLES = Permissions.ROLES.stream().map(Permissions.Role::name).toList();
+
+    static Stream<Arguments> rolesAndEndpoints() {
+        return ROLES.stream().filter(role -> !role.equals(Permissions.ADMIN))
+                .flatMap(role -> endpoints().stream().map(endpoint -> Arguments.of(role, endpoint)));
+    }
+
+    // ------------------------------------------------------------ authentication
+
+    @ParameterizedTest
+    @MethodSource("endpoints")
+    void anonymousRequestsAreRejected(String endpoint) throws Exception {
+        Client client = anonymous();
+        assertEquals(401, client.get("/api/" + endpoint).status());
+        assertEquals(401, client.post("/api/" + endpoint, Map.of()).status());
+        assertEquals(401, client.delete("/api/" + endpoint + "/" + missingPk(endpoint)).status());
+    }
+
+    @Test
+    void adminEndpointsRejectAnonymousRequests() throws Exception {
+        for (String path : List.of("/api/users", "/api/audit", "/api/roles", "/api/auth/me")) {
+            assertEquals(401, anonymous().get(path).status(), path);
+        }
+    }
+
+    @Test
+    void signInAndOut() throws Exception {
+        createUser("ana", "editor".equals(ROLES.get(1)) ? "editor" : ROLES.get(1));
+        Client client = signIn("ana", PASSWORD);
+        JsonNode me = client.get("/api/auth/me").json();
+        assertEquals("ana", me.get("username").asString());
+        assertFalse(me.get("is_admin").asBoolean());
+        Set<String> resources = new java.util.TreeSet<>();
+        me.get("permissions").properties().forEach(entry -> resources.add(entry.getKey()));
+        assertEquals(new java.util.TreeSet<>(Spec.MODELS.keySet()), resources);
+        assertEquals(204, client.post("/api/auth/logout", Map.of()).status());
+        assertEquals(401, client.get("/api/auth/me").status());
+    }
+
+    @Test
+    void wrongPasswordAndUnknownUserGetTheSameAnswer() throws Exception {
+        createUser("ana");
+        Response wrong = anonymous().post("/api/auth/login", Map.of("username", "ana", "password", "wrong password!"));
+        Response unknown = anonymous().post("/api/auth/login", Map.of("username", "nobody", "password", "guess"));
+        assertEquals(401, wrong.status());
+        assertEquals(401, unknown.status());
+        assertEquals(wrong.json(), unknown.json());
+    }
+
+    @Test
+    void inactiveUsersCannotSignIn() throws Exception {
+        UserAccount user = createUser("old", "admin");
+        user.setActive(false);
+        users.save(user);
+        assertEquals(401, anonymous().post("/api/auth/login", Map.of("username", "old", "password", PASSWORD))
+                .status());
+    }
+
+    @Test
+    void accountIsLockedAfterRepeatedFailures() throws Exception {
+        createUser("ana", ROLES.get(ROLES.size() - 1));
+        for (int i = 0; i < 5; i++) {
+            assertEquals(401, anonymous().post("/api/auth/login", Map.of("username", "ana", "password", "bad password"))
+                    .status());
+        }
+        assertEquals(429, anonymous().post("/api/auth/login", Map.of("username", "ana", "password", PASSWORD))
+                .status());
+    }
+
+    @Test
+    void csrfTokenIsRequiredToChangeData() throws Exception {
+        Client admin = admin();
+        String endpoint = endpoints().get(0);
+        String token = admin.csrf;
+        admin.csrf = null;
+        assertEquals(403, admin.post("/api/" + endpoint, Map.of()).status());
+        admin.csrf = "forged";
+        assertEquals(403, admin.post("/api/" + endpoint, Map.of()).status());
+        admin.csrf = token;
+        int status = admin.post("/api/" + endpoint, Map.of()).status();
+        assertTrue(status == 201 || status == 422, "status " + status);
+    }
+
+    // ------------------------------------------------------------ authorization
+
+    @ParameterizedTest
+    @MethodSource("rolesAndEndpoints")
+    void permissionsFollowTheRoles(String role, String endpoint) throws Exception {
+        Client user = signInAs(role);
+        String item = "/api/" + endpoint + "/" + missingPk(endpoint);
+        check(role, endpoint, "view", user.get("/api/" + endpoint).status(), 200);
+        check(role, endpoint, "create", user.post("/api/" + endpoint, Map.of()).status(), 201, 422);
+        check(role, endpoint, "update", user.patch(item, Map.of()).status(), 404);
+        check(role, endpoint, "delete", user.delete(item).status(), 404);
+    }
+
+    private static void check(String role, String endpoint, String action, int status, Integer... allowedCodes) {
+        if (Permissions.rolesAllowed(endpoint, action).contains(role)) {
+            assertTrue(List.of(allowedCodes).contains(status), action + ": " + status);
+        } else {
+            assertEquals(403, status, action);
+        }
+    }
+
+    @Test
+    void usersWithoutRolesCanDoNothing() throws Exception {
+        Client user = signInAs();
+        for (String endpoint : endpoints()) {
+            assertEquals(403, user.get("/api/" + endpoint).status(), endpoint);
+        }
+    }
+
+    @Test
+    void permissionsAreSentToTheFrontend() throws Exception {
+        for (String role : ROLES) {
+            JsonNode permissions = signInAs(role).get("/api/auth/me").json().get("permissions");
+            for (String endpoint : endpoints()) {
+                List<String> actions = new ArrayList<>();
+                permissions.get(endpoint).forEach(action -> actions.add(action.asString()));
+                assertEquals(Permissions.ACTIONS.stream().filter(a -> Permissions.can(List.of(role), endpoint, a))
+                        .toList(), actions, role + " " + endpoint);
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------- users
+
+    @Test
+    void onlyAdminsManageUsers() throws Exception {
+        for (String role : ROLES) {
+            if (!role.equals(Permissions.ADMIN)) {
+                Client user = signInAs(role);
+                assertEquals(403, user.get("/api/users").status());
+                assertEquals(403, user.post("/api/users", Map.of()).status());
+                assertEquals(403, user.get("/api/audit").status());
+            }
+        }
+        assertEquals(200, admin().get("/api/users").status());
+    }
+
+    @Test
+    void adminCreatesAndUpdatesUsers() throws Exception {
+        Client admin = admin();
+        String role = ROLES.get(ROLES.size() - 1);
+        assertEquals(422, admin.post("/api/users", Map.of("username", "bob", "password", "short", "roles",
+                List.of(role))).status());
+        Response response = admin.post("/api/users", Map.of("username", "bob", "password", "a long enough secret",
+                "roles", List.of(role), "full_name", "Bob"));
+        assertEquals(201, response.status(), response.body());
+        JsonNode bob = response.json();
+        assertEquals(role, bob.get("roles").get(0).asString());
+        assertNull(bob.get("password_hash"));
+        assertEquals(422, admin.post("/api/users", Map.of("username", "bob", "password", "a long enough secret"))
+                .status());
+        assertEquals(422, admin.post("/api/users", Map.of("username", "x", "password", "a long enough secret",
+                "roles", List.of("superhero"))).status());
+
+        Client client = signIn("bob", "a long enough secret");
+        assertEquals(200, client.get("/api/auth/me").status());
+        // Deactivating a user ends its sessions.
+        assertEquals(200, admin.patch("/api/users/" + bob.get("id").asLong(), Map.of("is_active", false)).status());
+        assertEquals(401, client.get("/api/auth/me").status());
+    }
+
+    @Test
+    void theLastAdministratorIsProtected() throws Exception {
+        Client admin = admin();
+        long id = admin.get("/api/auth/me").json().get("id").asLong();
+        assertEquals(409, admin.delete("/api/users/" + id).status());
+        assertEquals(422, admin.patch("/api/users/" + id, Map.of("roles", List.of(ROLES.get(ROLES.size() - 1))))
+                .status());
+        assertEquals(422, admin.patch("/api/users/" + id, Map.of("is_active", false)).status());
+    }
+
+    @Test
+    void passwordChange() throws Exception {
+        createUser("carol", ROLES.get(ROLES.size() - 1));
+        Client user = signIn("carol", PASSWORD);
+        Client otherSession = signIn("carol", PASSWORD);
+        assertEquals(422, user.post("/api/auth/password", Map.of("current_password", "wrong",
+                "new_password", "xxxxxxxxxxxy")).status());
+        assertEquals(422, user.post("/api/auth/password", Map.of("current_password", PASSWORD,
+                "new_password", "123")).status());
+        assertEquals(204, user.post("/api/auth/password", Map.of("current_password", PASSWORD,
+                "new_password", "another good secret")).status());
+        assertEquals(200, user.get("/api/auth/me").status());          // this session continues
+        assertEquals(401, otherSession.get("/api/auth/me").status());  // the others end
+    }
+
+    // ---------------------------------------------------------------- audit log
+
+    @Test
+    void changesAreAudited() throws Exception {
+        Client admin = admin();
+        String endpoint = endpoints().get(0);
+        JsonNode created = new Factory(admin).create(endpoint);
+        String pk = String.valueOf(value(created.get(Spec.MODELS.get(endpoint).pk())));
+        admin.delete("/api/" + endpoint + "/" + pk);
+        JsonNode entries = admin.get("/api/audit?entity=" + endpoint).json().get("items");
+        List<String> actions = new ArrayList<>();
+        entries.forEach(e -> actions.add(e.get("action").asString() + " " + e.get("object_pk").asString() + " "
+                + e.get("username").asString()));
+        assertTrue(actions.contains("create " + pk + " admin"), actions.toString());
+        assertTrue(actions.contains("delete " + pk + " admin"), actions.toString());
+        JsonNode logins = admin.get("/api/audit?username=admin").json().get("items");
+        boolean login = false;
+        for (JsonNode entry : logins) {
+            login |= entry.get("action").asString().equals("login");
+        }
+        assertTrue(login);
+    }
+
+    @Test
+    void failedSignInsAreAudited() throws Exception {
+        anonymous().post("/api/auth/login", Map.of("username", "mallory", "password", "guess guess"));
+        JsonNode entries = admin().get("/api/audit?username=mallory").json().get("items");
+        assertEquals(1, entries.size());
+        assertEquals("login_failed", entries.get(0).get("action").asString());
+    }
+
+    // ------------------------------------------------------------------ headers
+
+    @Test
+    void securityHeaders() throws Exception {
+        Response response = anonymous().get("/api/health");
+        assertTrue(response.raw().getHeader("Content-Security-Policy").contains("script-src 'self'"));
+        assertTrue(response.raw().getHeader("Content-Security-Policy").contains("frame-ancestors 'none'"));
+        assertEquals("nosniff", response.raw().getHeader("X-Content-Type-Options"));
+        assertEquals("DENY", response.raw().getHeader("X-Frame-Options"));
+        assertTrue(response.raw().getHeader("Cache-Control").contains("no-store"));
+    }
+
+    @Test
+    void largeRequestsAreRejected() throws Exception {
+        String body = "x".repeat(1024 * 1024 + 1);
+        assertEquals(413, anonymous().post("/api/auth/login", body).status());
+    }
+}

@@ -1,0 +1,73 @@
+"""CRUD endpoints of [[ model.name ]]: /api/[[ model.url_path ]].
+
+Roles allowed to:
+[% for action in ['view', 'create', 'update', 'delete'] %]
+    [[ action ]]: [[ model.permissions[action]|join(', ') ]]
+[% endfor %]
+"""
+[% if model.pk_python_type == 'uuid.UUID' %]
+
+import uuid
+[% endif %]
+
+from fastapi import APIRouter, Depends, Query, Request, Response, status
+from sqlalchemy.orm import Session
+
+from .. import crud, models, schemas
+from ..database import get_db
+from ..security.auth import require
+from ..security.models import UserAccount
+
+RESOURCE = '[[ model.url_path ]]'
+router = APIRouter(prefix='/' + RESOURCE, tags=[[ '[%r]' % model.title_plural ]])
+
+# Many-to-many fields: schema field -> (relationship, related model, primary key of the related model).
+MANY_TO_MANY = {
+[% for field in model.many_to_many_fields %]
+    [[ '%r' % field.write_name ]]: ([[ '%r' % field.name ]], models.[[ field.target.name ]], models.[[ field.target.name ]].[[ field.target.pk_name ]]),
+[% endfor %]
+}
+ORDER_BY = [[ '[%s]' % ', '.join(model.ordering) ]]
+
+
+@router.get('', response_model=schemas.Paginated[schemas.[[ model.name ]]Read])
+def list_[[ model.plural_function_suffix ]](
+    offset: int = Query(0, ge=0), limit: int = Query(25, ge=1, le=1000), db: Session = Depends(get_db),
+    user: UserAccount = Depends(require(RESOURCE, 'view')),
+):
+    return crud.list_objects(db, models.[[ model.name ]], offset, limit, ORDER_BY)
+
+
+@router.post('', response_model=schemas.[[ model.name ]]Read, status_code=status.HTTP_201_CREATED)
+def create_[[ model.function_suffix ]](
+    data: schemas.[[ model.name ]]Create, request: Request, db: Session = Depends(get_db),
+    user: UserAccount = Depends(require(RESOURCE, 'create')),
+):
+    values, many = crud.split_values(data, MANY_TO_MANY)
+    return crud.save_object(db, models.[[ model.name ]](), values, many, user, RESOURCE, request)
+
+
+@router.get('/{pk}', response_model=schemas.[[ model.name ]]Read)
+def get_[[ model.function_suffix ]](
+    pk: [[ model.pk_python_type ]], db: Session = Depends(get_db), user: UserAccount = Depends(require(RESOURCE, 'view')),
+):
+    return crud.get_object(db, models.[[ model.name ]], pk)
+
+
+@router.patch('/{pk}', response_model=schemas.[[ model.name ]]Read)
+def update_[[ model.function_suffix ]](
+    pk: [[ model.pk_python_type ]], data: schemas.[[ model.name ]]Update, request: Request, db: Session = Depends(get_db),
+    user: UserAccount = Depends(require(RESOURCE, 'update')),
+):
+    obj = crud.get_object(db, models.[[ model.name ]], pk)
+    values, many = crud.split_values(data, MANY_TO_MANY)
+    return crud.save_object(db, obj, values, many, user, RESOURCE, request)
+
+
+@router.delete('/{pk}', status_code=status.HTTP_204_NO_CONTENT)
+def delete_[[ model.function_suffix ]](
+    pk: [[ model.pk_python_type ]], request: Request, db: Session = Depends(get_db),
+    user: UserAccount = Depends(require(RESOURCE, 'delete')),
+):
+    crud.delete_object(db, crud.get_object(db, models.[[ model.name ]], pk), user, RESOURCE, request)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

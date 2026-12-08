@@ -1,0 +1,26 @@
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #222; }
+header { background: #0c4b33; }
+nav { max-width: 960px; margin: 0 auto; padding: .75rem 1rem; display: flex; gap: 1.5rem; }
+nav a { color: #fff; text-decoration: none; }
+nav .brand { font-weight: bold; margin-right: auto; }
+main { max-width: 960px; margin: 0 auto; padding: 1rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border-bottom: 1px solid #ddd; padding: .4rem .6rem; text-align: left; }
+dt { font-weight: bold; margin-top: .6rem; }
+dd { margin-left: 0; }
+form div { margin-bottom: .8rem; }
+label { display: block; font-weight: bold; margin-bottom: .2rem; }
+.helptext { display: block; color: #666; font-size: .85rem; }
+.errorlist { color: #b00020; padding-left: 1rem; }
+.button, button { display: inline-block; padding: .4rem .9rem; border: 0; border-radius: 4px; background: #0c4b33;
+                  color: #fff; text-decoration: none; cursor: pointer; font-size: 1rem; }
+.danger { background: #b00020; }
+.messages { list-style: none; padding: 0; }
+.messages li { padding: .5rem .8rem; border-radius: 4px; background: #e7f3ee; margin-bottom: .4rem; }
+.messages li.error { background: #fde8eb; }
+.pagination { margin-top: 1rem; display: flex; gap: 1rem; }
+form.inline { display: inline; }
+form.inline button.link, button.link { background: none; border: 0; padding: 0; color: #fff; text-decoration: underline;
+                                       cursor: pointer; font-size: 1rem; }
+.login { max-width: 360px; margin: 2rem auto; }
+.login input { width: 100%; box-sizing: border-box; padding: 0.35rem; }

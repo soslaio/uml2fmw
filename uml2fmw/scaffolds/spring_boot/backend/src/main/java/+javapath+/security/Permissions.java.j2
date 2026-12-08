@@ -1,0 +1,56 @@
+package [[ app.java_package ]].security;
+
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Roles and permissions of [[ project.name ]], generated from the UML model.
+ *
+ * <p>They come from the tagged values "roles" (model), "view_roles", "create_roles", "update_roles" and
+ * "delete_roles" (model or classes). The 'admin' role can do everything, including managing users.
+ */
+public final class Permissions {
+
+    public static final String ADMIN = "admin";
+    public static final List<String> ACTIONS = List.of("view", "create", "update", "delete");
+
+    public record Role(String name, String label, String description) {
+    }
+
+    public static final List<Role> ROLES = List.of(
+[[ app.roles_source ]]);
+
+    /** Resource (API path) -> action -> roles allowed. */
+    public static final Map<String, Map<String, Set<String>>> PERMISSIONS = Map.ofEntries(
+[[ app.permissions_source ]]);
+
+    private Permissions() {
+    }
+
+    public static boolean isRole(String name) {
+        return ROLES.stream().anyMatch(role -> role.name().equals(name));
+    }
+
+    public static Set<String> rolesAllowed(String resource, String action) {
+        return PERMISSIONS.getOrDefault(resource, Map.of()).getOrDefault(action, Set.of());
+    }
+
+    public static boolean can(Collection<String> roles, String resource, String action) {
+        if (roles.contains(ADMIN)) {
+            return true;
+        }
+        Set<String> allowed = rolesAllowed(resource, action);
+        return roles.stream().anyMatch(allowed::contains);
+    }
+
+    /** {resource: [actions]} allowed to a user with ``roles``. */
+    public static Map<String, List<String>> allowedActions(Collection<String> roles) {
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        PERMISSIONS.keySet().stream().sorted().forEach(resource -> result.put(resource,
+                ACTIONS.stream().filter(action -> can(roles, resource, action)).toList()));
+        return result;
+    }
+}

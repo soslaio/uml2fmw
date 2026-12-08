@@ -4,7 +4,7 @@
 ###
 
 [app:main]
-use = egg:${project.name}
+use = egg:${project.package}
 
 pyramid.reload_templates = true
 pyramid.debug_authorization = false
@@ -14,7 +14,12 @@ pyramid.default_locale_name = en
 pyramid.includes =
     pyramid_debugtoolbar
 
-sqlalchemy.url = sqlite:///%(here)s/${project.name}.sqlite
+sqlalchemy.url = sqlite:///%(here)s/${project.package}.sqlite
+
+# Sessions (development only: production reads the secret from the SESSION_SECRET environment variable).
+session.secret = ${pyramid.session_secret}
+session.secure = false
+session.hours = 8
 
 # By default, the toolbar only appears for clients from IP addresses
 # '127.0.0.1' and '::1'.
@@ -35,7 +40,7 @@ port = 6543
 ###
 
 [loggers]
-keys = root, ${project.name}, sqlalchemy
+keys = root, ${project.package}, sqlalchemy
 
 [handlers]
 keys = console
@@ -47,10 +52,10 @@ keys = generic
 level = INFO
 handlers = console
 
-[logger_${project.name}]
+[logger_${project.package}]
 level = DEBUG
 handlers =
-qualname = 17
+qualname = ${project.package}
 
 [logger_sqlalchemy]
 level = INFO

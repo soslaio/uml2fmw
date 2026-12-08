@@ -1,0 +1,18 @@
+{% extends '${app.label}/base.html' %}
+
+{% block title %}{{ object }} | {{ block.super }}{% endblock %}
+
+{% block content %}
+<p><a href="{% url urls.list %}">&laquo; {{ verbose_name_plural|capfirst }}</a></p>
+<h1>{{ object }}</h1>
+<dl>
+  {% for label, value in fields %}
+  <dt>{{ label|capfirst }}</dt>
+  <dd>{{ value|default_if_none:"&mdash;" }}</dd>
+  {% endfor %}
+</dl>
+<p>
+  {% if can.update %}<a class="button" href="{% url urls.update object.pk %}">Edit</a>{% endif %}
+  {% if can.delete %}<a class="button danger" href="{% url urls.delete object.pk %}">Delete</a>{% endif %}
+</p>
+{% endblock %}

@@ -1,0 +1,54 @@
+package [[ app.java_package ]].domain;
+
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonValue;
+import jakarta.persistence.AttributeConverter;
+
+[% if choices.javadoc %]
+[[ choices.javadoc ]]
+[% endif %]
+public enum [[ choices.java_name ]] {
+[% for constant in choices.constants %]
+    [[ constant ]][[ ';' if loop.last else ',' ]]
+[% endfor %]
+[% if not choices.constants %]
+    ;
+[% endif %]
+
+    private final String value;
+
+    [[ choices.java_name ]](String value) {
+        this.value = value;
+    }
+
+    /** Value stored in the database and sent in the JSON documents. */
+    @JsonValue
+    public String getValue() {
+        return value;
+    }
+
+    @JsonCreator
+    public static [[ choices.java_name ]] fromValue(String value) {
+        for ([[ choices.java_name ]] item : values()) {
+            if (item.value.equals(value)) {
+                return item;
+            }
+        }
+        throw new IllegalArgumentException("Unknown value: " + value);
+    }
+
+    /** Stores the values (not the names of the constants) in the database. */
+    @jakarta.persistence.Converter
+    public static class Converter implements AttributeConverter<[[ choices.java_name ]], String> {
+
+        @Override
+        public String convertToDatabaseColumn([[ choices.java_name ]] item) {
+            return item == null ? null : item.value;
+        }
+
+        @Override
+        public [[ choices.java_name ]] convertToEntityAttribute(String value) {
+            return value == null ? null : fromValue(value);
+        }
+    }
+}

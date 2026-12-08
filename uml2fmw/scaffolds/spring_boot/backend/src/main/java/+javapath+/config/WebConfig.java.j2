@@ -1,0 +1,45 @@
+package [[ app.java_package ]].config;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.Resource;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.resource.PathResourceResolver;
+
+/**
+ * Serves the built frontend (FRONTEND_DIST, 'npm run build') at the root of the site. Unknown paths outside /api
+ * return index.html, so the client-side routes work after a page reload.
+ */
+@Configuration
+public class WebConfig implements WebMvcConfigurer {
+
+    private final Path dist;
+
+    public WebConfig(@Value("${app.frontend-dist:../frontend/dist}") String dist) {
+        this.dist = Path.of(dist).toAbsolutePath().normalize();
+    }
+
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        if (!Files.isRegularFile(dist.resolve("index.html"))) {
+            return;
+        }
+        registry.addResourceHandler("/**")
+                .addResourceLocations(dist.toUri().toString())
+                .resourceChain(true)
+                .addResolver(new PathResourceResolver() {
+                    @Override
+                    protected Resource getResource(String path, Resource location) throws IOException {
+                        Resource resource = super.getResource(path, location);  // refuses paths outside 'dist'
+                        if (resource != null || path.equals("api") || path.startsWith("api/")) {
+                            return resource;
+                        }
+                        return super.getResource("index.html", location);
+                    }
+                });
+    }
+}

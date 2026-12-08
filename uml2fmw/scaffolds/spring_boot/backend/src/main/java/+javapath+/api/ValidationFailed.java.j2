@@ -1,0 +1,27 @@
+package [[ app.java_package ]].api;
+
+import java.util.List;
+import java.util.Map;
+
+/** Invalid data: answered with 422 and {"detail": [{"loc": ["body", field], "msg": message}]}. */
+public class ValidationFailed extends RuntimeException {
+
+    private final List<Map<String, Object>> errors;
+
+    public ValidationFailed(List<Map<String, Object>> errors) {
+        super("Invalid data");
+        this.errors = errors;
+    }
+
+    public ValidationFailed(String field, String message) {
+        this(field, message, "body");
+    }
+
+    public ValidationFailed(String field, String message, String location) {
+        this(List.of(Map.of("type", "value_error", "loc", List.of(location, field), "msg", message)));
+    }
+
+    public List<Map<String, Object>> getErrors() {
+        return errors;
+    }
+}

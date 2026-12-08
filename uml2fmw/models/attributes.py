@@ -1,110 +1,119 @@
 # -*- coding: utf-8 -*-
-"""Módulo com definições de atributos de classes."""
+"""Attributes of the classes."""
 
 import logging
-from base import Base
-from gentle.base import OrderedDictBase
-from tagged_values import TaggedValues
-from stereotypes import Stereotypes
-from collections import OrderedDict
-from relationships import Association
-logger = logging.getLogger('attributes')
+
+from ..containers import DictBase
+from .base import Base
+from .relationships import Multiplicity
+from .stereotypes import Stereotypes
+from .tagged_values import TaggedValues
+
+logger = logging.getLogger(__name__)
+
+COLANDER_ATTRIBUTES = ('title', 'description', 'missing_msg', 'widget', 'validator', 'exclude', 'default')
 
 
-class Attribute(Base):
-    """Atributo de uma classe."""
+class Attribute(Multiplicity, Base):
+    """Attribute of a class.
 
-    def __init__(self, xml_attributes, tagged_values, stereotypes=None):
-        self.xml_attributes = xml_attributes
-        self.tagged_values = tagged_values
-        self.stereotypes = stereotypes
+    ``attr_type`` is the type *name* as written in the model ('String',
+    'Integer', 'String(50)', ...). When the type is another element of the
+    model, ``type_id`` holds its id and ``type_kind`` tells what it is
+    ('class', 'enumeration' or 'datatype'); primitive types have
+    ``type_kind == 'primitive'``.
+    """
 
-        # O instanciamento da classe superior no old-style é necessário, devido haverem classes que herdam
-        # dessa classe. Por algum motivo o interpretador se enrola em instanciar usando o super().
-        Base.__init__(self, xml_attributes)
+    def __init__(self, id, name, attr_type=None, type_id=None, type_kind=None, tagged_values=None,
+                 stereotypes=None, lower=1, upper=1, default=None, default_literal=None,
+                 documentation='', is_static=False, is_derived=False, is_id=False, aggregation='none'):
+        super(Attribute, self).__init__(id=id, name=name, documentation=documentation)
+        self.attr_type = attr_type
+        self.type_id = type_id
+        self.type_kind = type_kind or ('primitive' if attr_type else None)
+        self.tagged_values = tagged_values if tagged_values is not None else TaggedValues()
+        self.stereotypes = stereotypes if stereotypes is not None else Stereotypes()
+        self.lower = lower
+        self.upper = upper
+        self.default = default                  # Literal default value, as text.
+        self.default_literal = default_literal  # Enumeration literal name used as default.
+        self.is_static = is_static
+        self.is_derived = is_derived
+        self.is_id = is_id
+        self.aggregation = aggregation or 'none'
 
     def __str__(self):
-        return u'Atributo "%s"' % self.name
-
-    @property
-    def attr_type(self):
-        """Tipo de dados do atributo.
-
-        O nome não pode ser simplesmente 'type', pois esta é uma palavra reservada."""
-        return self.xml_attributes['Type'] if 'Type' in self.xml_attributes.keys() else None
+        return 'Attribute "%s"' % self.name
 
     @property
     def colander_tagged_values(self):
-        """Tagged values do atributo relacionados aos schemas do colander."""
-        colander_attr = ['title', 'description', 'missing_msg', 'widget', 'validator', 'exclude', 'default']
-        data = {tv.name: tv for tv in self.tagged_values if tv.name in colander_attr}
-        return TaggedValues(data=data) if data is not None else None
+        """Tagged values related to colander schemas."""
+        return TaggedValues([tv for tv in self.tagged_values if tv.name in COLANDER_ATTRIBUTES])
 
     @property
     def is_association_attribute(self):
-        """Verifica se o atributo é de associação."""
+        """Whether the attribute represents an association."""
         return isinstance(self, AssociationAttribute)
 
 
-class AssociationAttribute(Attribute, Association):
-    """Atributo de associação."""
+class AssociationAttribute(Attribute):
+    """Attribute of the source class of an association, pointing to the target class."""
 
-    def __init__(self, xml_attributes, tagged_values, stereotypes=None):
-        self.xml_attributes = xml_attributes
-        self.tagged_values = tagged_values
-        self.stereotypes = stereotypes
-        super(AssociationAttribute, self).__init__(xml_attributes, tagged_values)
+    def __init__(self, association, name, id=None, stereotypes=None, documentation=''):
+        target = association.target
+        tagged_values = TaggedValues(association.tagged_values)
+        for tv in target.tagged_values:
+            tagged_values.add(tv)
+        if stereotypes is None:
+            stereotypes = association.stereotypes
+        super(AssociationAttribute, self).__init__(
+            id=id or target.id or association.id, name=name, type_id=target.class_id, type_kind='class',
+            tagged_values=tagged_values, stereotypes=stereotypes,
+            lower=target.lower, upper=target.upper, aggregation=target.aggregation,
+            documentation=documentation or target.documentation or association.documentation)
+        self.association = association
+
+    @property
+    def from_id(self):
+        """Id of the class that owns the attribute."""
+        return self.association.from_id
+
+    @property
+    def to_id(self):
+        """Id of the referenced class."""
+        return self.association.to_id
 
 
-class Atributos(OrderedDictBase):
-    """Atributos da classe."""
+class Attributes(DictBase):
+    """Attributes of a class, keyed by name, in declaration order."""
 
-    def __init__(self, xmlclasse=None, data=None, class_associations=None):
-        if xmlclasse is not None:
-            self.__atributos = OrderedDict()
-            xmlatributos = xmlclasse.iterdescendants(tag="Attribute")
-
-            if xmlatributos is not None:
-                for xmlatributo in xmlatributos:
-                    # Atribuição dos parâmetros de construção do objeto classe.
-                    xml_attributes = xmlatributo.attrib
-                    tagged_values = TaggedValues(xmlatributo)
-                    stereotypes = Stereotypes(xmlatributo)
-
-                    # Contrução do atributo e inclusão na lista de atributos de classe.
-                    if stereotypes.find('name', 'association_attribute') is not None:
-                        atributo = AssociationAttribute(xml_attributes, tagged_values, stereotypes=stereotypes)
-                    else:
-                        atributo = Attribute(xml_attributes, tagged_values, stereotypes=stereotypes)
-
-                    self.__atributos[atributo.name] = atributo
-            else:
-                logger.debug(u'Nenhum atributo encontrado.')
-
-            # Cria os atributos associativos.
-            if class_associations is not None:
-                for association in class_associations:
-                    attribute = AssociationAttribute(association.xml_attributes, association.tagged_values)
-                    self.__atributos[attribute.name] = attribute
-        elif data is not None:
-            self.__atributos = data
-        else:
-            self.__atributos = OrderedDict()
-
-        # Instancia a classe superior.
-        super(Atributos, self).__init__(self.__atributos, Atributos)
+    key_attr = 'name'
 
     def __str__(self):
-        return_msg = ''
-        for attr in self.__atributos.itervalues():
-            return_msg += '\n  %s' % str(attr)
-        return return_msg
+        return ''.join('\n  %s' % attr for attr in self)
+
+    def add(self, item, key=None):
+        key = key if key is not None else item.name
+        if key in self:
+            # Keep both (e.g. an attribute and an association role with the same name);
+            # the framework adapters decide how to name them.
+            logger.warning('Duplicated attribute name "%s".', key)
+            counter = 2
+            while '%s~%d' % (key, counter) in self:
+                counter += 1
+            key = '%s~%d' % (key, counter)
+        super(Attributes, self).add(item, key)
 
     @property
     def association_attributes(self):
-        """Lista de classes principais."""
-        association_attributes = OrderedDict()
-        for attribute in self.__atributos.itervalues():
-            if attribute.is_association_attribute:
-                association_attributes[attribute.id] = attribute
-        return Atributos(data=association_attributes)
+        """Attributes that represent associations."""
+        return self.filter('is_association_attribute', True)
+
+    @property
+    def plain_attributes(self):
+        """Attributes that don't represent associations."""
+        return self.filter('is_association_attribute', False)
+
+
+# Backwards compatible name.
+Atributos = Attributes

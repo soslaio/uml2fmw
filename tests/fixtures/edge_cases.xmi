@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Names and structures that are awkward to map to Python/Django (regression fixture). -->
+<xmi:XMI xmi:version="20131001" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.eclipse.org/uml2/5.0.0/UML">
+<uml:Model xmi:id="m" name="Nasty Model">
+  <packagedElement xmi:type="uml:Enumeration" xmi:id="E" name="models"><ownedLiteral xmi:id="e1" name="a"/><ownedLiteral xmi:id="e2" name="A"/></packagedElement>
+  <packagedElement xmi:type="uml:Class" xmi:id="c1" name="Endereço de Entrega">
+    <ownedAttribute xmi:id="a1" name="class"><type href="x#String"/></ownedAttribute>
+    <ownedAttribute xmi:id="a2" name="pk"><type href="x#Integer"/></ownedAttribute>
+    <ownedAttribute xmi:id="a3" name="check"><type href="x#Boolean"/></ownedAttribute>
+    <ownedAttribute xmi:id="a4" name="save"><type href="x#String"/></ownedAttribute>
+    <ownedAttribute xmi:id="a5" name="objects"><type href="x#String"/></ownedAttribute>
+    <ownedAttribute xmi:id="a6" name="e-mail"><type href="x#String"/></ownedAttribute>
+    <ownedAttribute xmi:id="a7" name="kind" type="E"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Class" xmi:id="c2" name="Item"/>
+  <packagedElement xmi:type="uml:Class" xmi:id="c3" name="item"/>
+  <packagedElement xmi:type="uml:Class" xmi:id="c4" name="models"/>
+  <packagedElement xmi:type="uml:Class" xmi:id="c5" name="decimal"/>
+  <packagedElement xmi:type="uml:Class" xmi:id="c6" name="Order">
+    <ownedAttribute xmi:id="o1" name="customer_id"><type href="x#Integer"/></ownedAttribute>
+    <ownedAttribute xmi:id="o2" name="customer" type="c7"/>
+    <ownedAttribute xmi:id="o3" name="from" type="c7" association="A1"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Class" xmi:id="c7" name="Customer">
+    <ownedAttribute xmi:id="f1" name="friends" type="c7" association="A2"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="l1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="u1" value="*"/></ownedAttribute>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Association" xmi:id="A1" memberEnd="o3 A1e"><ownedEnd xmi:id="A1e" name="class" type="c6"><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="u2" value="*"/></ownedEnd></packagedElement>
+  <packagedElement xmi:type="uml:Association" xmi:id="A2" memberEnd="f1 A2e"><ownedEnd xmi:id="A2e" name="friend_of" type="c7"><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="u3" value="*"/></ownedEnd></packagedElement>
+  <packagedElement xmi:type="uml:Association" xmi:id="A3" memberEnd="x1 x2"><ownedEnd xmi:id="x1" type="c6"><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="u4" value="*"/></ownedEnd><ownedEnd xmi:id="x2" type="c2"/></packagedElement>
+  <packagedElement xmi:type="uml:Association" xmi:id="A4" memberEnd="y1 y2"><ownedEnd xmi:id="y1" type="c6"><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="u5" value="*"/></ownedEnd><ownedEnd xmi:id="y2" type="c2"/></packagedElement>
+  <packagedElement xmi:type="uml:AssociationClass" xmi:id="AC" name="Rating" memberEnd="r1 r2">
+    <ownedAttribute xmi:id="rs" name="score"><type href="x#Integer"/></ownedAttribute>
+    <ownedEnd xmi:id="r1" name="rater" type="c7"><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="u6" value="*"/></ownedEnd>
+    <ownedEnd xmi:id="r2" name="item" type="c2"><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="u7" value="*"/></ownedEnd>
+  </packagedElement>
+</uml:Model>
+</xmi:XMI>

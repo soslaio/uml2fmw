@@ -1,0 +1,37 @@
+{% extends '${app.label}/base.html' %}
+
+{% block title %}{{ verbose_name_plural|capfirst }} | {{ block.super }}{% endblock %}
+
+{% block content %}
+<h1>{{ verbose_name_plural|capfirst }}</h1>
+{% if can.create %}<p><a class="button" href="{% url urls.create %}">Add {{ verbose_name }}</a></p>{% endif %}
+
+{% if rows %}
+<table>
+  <thead>
+    <tr>
+      <th>{{ verbose_name|capfirst }}</th>
+      {% for column in columns %}<th>{{ column|capfirst }}</th>{% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for obj, values in rows %}
+    <tr>
+      <td><a href="{% url urls.detail obj.pk %}">{{ obj }}</a></td>
+      {% for value in values %}<td>{{ value|default_if_none:"&mdash;" }}</td>{% endfor %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>There are no {{ verbose_name_plural }} yet.</p>
+{% endif %}
+
+{% if is_paginated %}
+<nav class="pagination">
+  {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">&laquo; Previous</a>{% endif %}
+  <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Next &raquo;</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

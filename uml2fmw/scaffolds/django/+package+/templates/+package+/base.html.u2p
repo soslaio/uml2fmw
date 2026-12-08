@@ -1,0 +1,32 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}${project.name}{% endblock %}</title>
+  <link rel="stylesheet" href="{% static '${app.label}/style.css' %}">
+</head>
+<body>
+  <header>
+    <nav>
+      <a class="brand" href="{% url '${app.label}:home' %}">${project.name}</a>
+      {% if user.is_authenticated %}
+      {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
+      <a href="{% url 'password_change' %}" title="Change password">{{ user.get_full_name|default:user.get_username }}</a>
+      <form class="inline" method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="link">Sign out</button>
+      </form>
+      {% endif %}
+    </nav>
+  </header>
+  <main>
+    {% if messages %}
+    <ul class="messages">
+      {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

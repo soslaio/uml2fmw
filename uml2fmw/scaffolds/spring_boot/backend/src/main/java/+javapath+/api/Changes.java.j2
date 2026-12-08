@@ -1,0 +1,42 @@
+package [[ app.java_package ]].api;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/** Values written by a request, recorded in the audit log. */
+public class Changes {
+
+    private final boolean creating;
+    private final Map<String, Object> values = new LinkedHashMap<>();
+
+    public Changes(boolean creating) {
+        this.creating = creating;
+    }
+
+    /** Record the change of a field: its value (creation) or [old, new] (update, only when it changes). */
+    public void change(String field, Object oldValue, Object newValue) {
+        if (creating) {
+            values.put(field, newValue);
+        } else if (!Objects.equals(String.valueOf(oldValue), String.valueOf(newValue))) {
+            values.put(field, java.util.Arrays.asList(oldValue, newValue));
+        }
+    }
+
+    public boolean isCreating() {
+        return creating;
+    }
+
+    public boolean isEmpty() {
+        return values.isEmpty();
+    }
+
+    public Map<String, Object> values() {
+        return values;
+    }
+
+    static List<Object> pair(Object oldValue, Object newValue) {
+        return java.util.Arrays.asList(oldValue, newValue);
+    }
+}

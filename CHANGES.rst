@@ -1,5 +1,84 @@
 # coding=utf-8
 
+0.5.0
+-----
+- Security in every generated application: sign-in, role-based access control,
+  user management by administrators, audit log of changes and sign-ins.
+
+  - Roles and permissions come from the UML model: tagged values ``roles``
+    (model) and ``view_roles``/``create_roles``/``update_roles``/
+    ``delete_roles`` (model or classes). Default roles: admin, editor, viewer.
+  - Django: pages require sign-in and the permission of each action (a group
+    per role, kept in sync after ``migrate``), django-axes lockout, Argon2,
+    Content-Security-Policy, HSTS, ``ensure_admin`` command, ``audit`` app.
+  - FastAPI: server-side sessions in secure cookies, CSRF tokens, Argon2,
+    lockout, ``/api/auth``, ``/api/users``, ``/api/roles``, ``/api/audit``,
+    security headers, ``python -m app.manage create-admin/ensure-admin``.
+  - React: sign-in page, redirection when the session ends, actions hidden
+    without permission, users and audit log pages, strict CSP.
+  - Pyramid: Pyramid 2 security policy, sign-in page, CSRF, lockout, user
+    management command (``<package>_users``), tests.
+- Spring Boot target (``--framework spring``): Spring Boot 4 / Java 21 REST
+  API with JPA entities, records, Flyway migrations (H2 and PostgreSQL),
+  Spring Security and tests; the same API contract as FastAPI, so the same
+  React frontend (``--frontend react|none``). ``--java-package`` option.
+- GitHub Actions workflow in every generated application: tests, migration
+  checks, ``check --deploy`` (Django), pip-audit, npm audit, OWASP
+  dependency-check (Spring Boot).
+- Production settings: Django requires ``DJANGO_SECRET_KEY`` when debug is off;
+  FastAPI/Spring Boot have ``APP_ENV=production`` (secure cookies, HSTS, no API
+  docs, database required). Docker images create the first administrator.
+- Names of the generated applications' own tables, classes and API paths
+  (users, sessions, audit log...) are never used by model classes.
+- FastAPI: Alembic migrations create circular foreign keys after their
+  tables (they failed on PostgreSQL).
+- Model tagged values are also read from the package holding the model
+  (Enterprise Architect).
+- Examples with custom roles (clinic, HR, warehouse); the tests also run the
+  generated applications on PostgreSQL (pgserver) and the React interface
+  against both APIs.
+
+0.4.0
+-----
+- FastAPI support (``--framework fastapi``): SQLAlchemy 2.0 models, Pydantic v2
+  schemas, CRUD routers, Alembic migrations and API tests.
+- React + TypeScript frontend for frameworks without a template system
+  (``--frontend react``, the default for FastAPI; ``--frontend none`` for an API
+  only).
+- The mapping decisions (types, keys, relationships, names) are shared by every
+  framework (``uml2fmw/frameworks/schema.py``).
+- Deployment: Dockerfile and docker-compose.yml (PostgreSQL) for Django and
+  FastAPI; Django reads ``DATABASE_URL``, serves static files with WhiteNoise and
+  runs with Gunicorn.
+- Jinja2 templates (``*.j2``) besides Chameleon (``*.u2p``); templates can be
+  rendered once per model (``+model+`` file names).
+- Django: URLs use the type of the primary key (a malformed UUID now gives 404).
+- Pyramid: primary keys marked as ID, file types, and form schemas built after
+  all mappers are configured (reference cycles between classes work).
+- Twelve new example models (``examples/``) with class diagrams, built by
+  ``tools/build_examples.py``; every example is generated and run by the tests.
+- Documentation: usage, mapping, per-framework guides and deployment guide.
+
+0.3.0
+-----
+- Django support: ``uml2fmw MODEL --framework django`` generates a Django 4.2+
+  project (models, admin, forms, CRUD views, URLs, templates and tests).
+- Standard XMI 2.x (UML 2.x) models can be read, besides Visual Paradigm XML.
+  The format is detected automatically.
+- Ported to Python 3 (3.8+). The unpublished ``gentle`` dependency was replaced
+  by ``uml2fmw.containers``/``uml2fmw.utils``; ``docopt`` was replaced by
+  ``argparse``; ``distutils`` is no longer used.
+- New ``uml2fmw`` command (also ``python -m uml2fmw``) with ``--framework``,
+  ``--output`` and ``--force`` options. ``uml2pyramid.py`` still works.
+- The generator no longer depends on the current directory, and only replaces
+  output folders it created itself.
+- Pyramid scaffold: foreign key columns for to-one associations, the
+  ``ForeignKey`` tagged value, primary key for classes without one, UML types
+  translated to SQLAlchemy types, classes ordered by references (needed by
+  colanderalchemy), project names that aren't valid package names, and the
+  logger ``qualname`` of development.ini.
+- Test suite (pytest) and example model (``examples/library.uml``).
+
 0.2
 ---
 - Classes de dados para Estados e Cidades do Brasil.

@@ -1,0 +1,257 @@
+package [[ app.java_package ]].security;
+
+import [[ app.java_package ]].api.OffsetLimit;
+import [[ app.java_package ]].api.Paginated;
+import [[ app.java_package ]].api.ValidationFailed;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+
+/** Users and roles (administrators only, see SecurityConfig): /api/users, /api/roles and /api/audit. */
+@RestController("security.userController") // explicit bean names cannot clash with <Model>Controller
+public class UserController {
+
+    private static final Pattern USERNAME = Pattern.compile("^[A-Za-z0-9_.@+-]{1,150}$");
+
+    private final UserAccountRepository users;
+    private final AuditLogEntryRepository auditLog;
+    private final AuditService audit;
+    private final CurrentUser currentUser;
+    private final PasswordEncoder encoder;
+    private final tools.jackson.databind.ObjectMapper mapper;
+
+    public UserController(UserAccountRepository users, AuditLogEntryRepository auditLog, AuditService audit,
+                          CurrentUser currentUser, PasswordEncoder encoder, tools.jackson.databind.ObjectMapper mapper) {
+        this.users = users;
+        this.auditLog = auditLog;
+        this.audit = audit;
+        this.currentUser = currentUser;
+        this.encoder = encoder;
+        this.mapper = mapper;
+    }
+
+    static Map<String, Object> read(UserAccount user) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", user.getId());
+        data.put("username", user.getUsername());
+        data.put("full_name", user.getFullName());
+        data.put("email", user.getEmail());
+        data.put("roles", List.copyOf(user.getRoles()));
+        data.put("is_active", user.isActive());
+        data.put("created_at", user.getCreatedAt());
+        data.put("last_login", user.getLastLogin());
+        return data;
+    }
+
+    private static Set<String> roles(JsonNode value) {
+        Set<String> roles = new TreeSet<>();
+        if (value == null || value.isNull()) {
+            return roles;
+        }
+        if (!value.isArray()) {
+            throw new ValidationFailed("roles", "A list of roles is expected.");
+        }
+        List<String> unknown = new ArrayList<>();
+        for (JsonNode item : value) {
+            String role = item.asString();
+            if (Permissions.isRole(role)) {
+                roles.add(role);
+            } else {
+                unknown.add(role);
+            }
+        }
+        if (!unknown.isEmpty()) {
+            throw new ValidationFailed("roles", "Unknown roles: " + String.join(", ", unknown) + ".");
+        }
+        return roles;
+    }
+
+    private static String optionalText(JsonNode body, String field, int maxLength, String fallback) {
+        JsonNode value = body.get(field);
+        if (value == null || value.isNull()) {
+            return fallback;
+        }
+        String text = value.asString();
+        if (text.length() > maxLength) {
+            throw new ValidationFailed(field, "At most " + maxLength + " characters.");
+        }
+        return text;
+    }
+
+    private void checkPassword(String password, String username) {
+        List<String> problems = PasswordPolicy.problems(password, username);
+        if (!problems.isEmpty()) {
+            throw new ValidationFailed("password", String.join(" ", problems));
+        }
+    }
+
+    private UserAccount find(Long id) {
+        return users.findById(id).orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User " + id + " not found."));
+    }
+
+    private boolean isLastAdmin(UserAccount user) {
+        return user.getRoles().contains(Permissions.ADMIN) && user.isActive()
+                && users.countActiveWithRoleExcept(Permissions.ADMIN, user.getId()) == 0;
+    }
+
+    @GetMapping("/api/users")
+    @Transactional(readOnly = true)
+    public Paginated<Map<String, Object>> list(@RequestParam(defaultValue = "0") long offset,
+                                               @RequestParam(defaultValue = "25") int limit) {
+        Page<UserAccount> page = users.findAll(new OffsetLimit(offset, limit, Sort.by("username")));
+        return new Paginated<>(page.getContent().stream().map(UserController::read).toList(), page.getTotalElements());
+    }
+
+    @PostMapping("/api/users")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> create(@RequestBody(required = false) JsonNode body) {
+        if (body == null || !body.isObject()) {
+            throw new ValidationFailed("", "The body must be a JSON object.");
+        }
+        String username = AuthController.text(body, "username", 150);
+        if (!USERNAME.matcher(username).matches()) {
+            throw new ValidationFailed("username", "Use letters, digits and the characters _ . @ + - only.");
+        }
+        String password = AuthController.text(body, "password", 256);
+        Set<String> roles = roles(body.get("roles"));
+        checkPassword(password, username);
+        if (users.findByUsername(username).isPresent()) {
+            throw new ValidationFailed("username", "This username is already used.");
+        }
+        UserAccount user = new UserAccount();
+        user.setUsername(username);
+        user.setFullName(optionalText(body, "full_name", 150, ""));
+        user.setEmail(optionalText(body, "email", 254, ""));
+        user.setActive(!body.has("is_active") || body.get("is_active").asBoolean());
+        user.setRoles(roles);
+        user.setPasswordHash(encoder.encode(password));
+        users.save(user);
+        audit.record("create", "users", user.getId(), username,
+                Map.of("username", username, "roles", List.copyOf(roles), "is_active", user.isActive()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(read(user));
+    }
+
+    @GetMapping("/api/users/{id}")
+    @Transactional(readOnly = true)
+    public Map<String, Object> get(@PathVariable Long id) {
+        return read(find(id));
+    }
+
+    @PatchMapping("/api/users/{id}")
+    @Transactional
+    public Map<String, Object> update(@PathVariable Long id, @RequestBody(required = false) JsonNode body) {
+        if (body == null || !body.isObject()) {
+            throw new ValidationFailed("", "The body must be a JSON object.");
+        }
+        UserAccount user = find(id);
+        Map<String, Object> changes = new LinkedHashMap<>();
+        Set<String> roles = body.has("roles") && !body.get("roles").isNull() ? roles(body.get("roles")) : null;
+        boolean deactivating = body.has("is_active") && !body.get("is_active").asBoolean();
+        boolean losingAdmin = (roles != null && !roles.contains(Permissions.ADMIN)) || deactivating;
+        if (losingAdmin && isLastAdmin(user)) {
+            throw new ValidationFailed("roles", "There must be at least one active administrator.");
+        }
+        String fullName = optionalText(body, "full_name", 150, user.getFullName());
+        if (!fullName.equals(user.getFullName())) {
+            changes.put("full_name", java.util.Arrays.asList(user.getFullName(), fullName));
+            user.setFullName(fullName);
+        }
+        String email = optionalText(body, "email", 254, user.getEmail());
+        if (!email.equals(user.getEmail())) {
+            changes.put("email", java.util.Arrays.asList(user.getEmail(), email));
+            user.setEmail(email);
+        }
+        if (body.has("is_active") && !body.get("is_active").isNull()
+                && body.get("is_active").asBoolean() != user.isActive()) {
+            changes.put("is_active", List.of(user.isActive(), !user.isActive()));
+            user.setActive(body.get("is_active").asBoolean());
+        }
+        if (roles != null && !roles.equals(user.getRoles())) {
+            changes.put("roles", List.of(List.copyOf(user.getRoles()), List.copyOf(roles)));
+            user.setRoles(roles);
+        }
+        String password = optionalText(body, "password", 256, null);
+        if (password != null && !password.isEmpty()) {
+            checkPassword(password, user.getUsername());
+            user.setPasswordHash(encoder.encode(password));
+            user.setPasswordChangedAt(LocalDateTime.now(ZoneOffset.UTC));  // ends the user's sessions
+            changes.put("password", "changed");
+        }
+        users.save(user);
+        if (!changes.isEmpty()) {
+            audit.record("update", "users", user.getId(), user.getUsername(), changes);
+        }
+        return read(user);
+    }
+
+    @DeleteMapping("/api/users/{id}")
+    @Transactional
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        UserAccount user = find(id);
+        if (currentUser.get().map(me -> me.getId().equals(id)).orElse(false)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "You can't delete your own account.");
+        }
+        if (isLastAdmin(user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "There must be at least one active administrator.");
+        }
+        audit.record("delete", "users", user.getId(), user.getUsername(), null);
+        users.delete(user);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/api/roles")
+    public List<Map<String, String>> roles() {
+        return Permissions.ROLES.stream().map(role -> Map.of("name", role.name(), "label", role.label(),
+                "description", role.description())).toList();
+    }
+
+    @GetMapping("/api/audit")
+    @Transactional(readOnly = true)
+    public Paginated<Map<String, Object>> audit(@RequestParam(defaultValue = "0") long offset,
+                                                @RequestParam(defaultValue = "50") int limit,
+                                                @RequestParam(required = false) String entity,
+                                                @RequestParam(required = false) String username) {
+        Page<AuditLogEntry> page = auditLog.search(entity == null || entity.isEmpty() ? null : entity,
+                username == null || username.isEmpty() ? null : username,
+                new OffsetLimit(offset, limit, Sort.by(Sort.Order.desc("at"), Sort.Order.desc("id"))));
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (AuditLogEntry entry : page.getContent()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", entry.getId());
+            item.put("at", entry.getAt());
+            item.put("user_id", entry.getUserId());
+            item.put("username", entry.getUsername());
+            item.put("action", entry.getAction());
+            item.put("entity", entry.getEntity());
+            item.put("object_pk", entry.getObjectPk());
+            item.put("object_label", entry.getObjectLabel());
+            item.put("changes", entry.getChanges() == null ? null : mapper.readTree(entry.getChanges()));
+            item.put("ip_address", entry.getIpAddress());
+            items.add(item);
+        }
+        return new Paginated<>(items, page.getTotalElements());
+    }
+}

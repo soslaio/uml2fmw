@@ -1,0 +1,74 @@
+package [[ app.java_package ]].security;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import java.io.IOException;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/**
+ * Checks the session of each request against the database: the user must still exist and be active, the session
+ * must be younger than SESSION_HOURS and older than the last password change. The roles are reloaded, so changes
+ * made by administrators apply immediately.
+ */
+@Component
+public class SessionUserFilter extends OncePerRequestFilter {
+
+    public static final String AUTH_TIME = "auth_time";
+
+    private final UserAccountRepository users;
+    private final long sessionMillis;
+
+    public SessionUserFilter(UserAccountRepository users, @Value("${app.session-hours:8}") long sessionHours) {
+        this.users = users;
+        this.sessionMillis = sessionHours * 3600 * 1000;
+    }
+
+    public static Authentication authentication(UserAccount user) {
+        List<SimpleGrantedAuthority> roles = user.getRoles().stream().map(SimpleGrantedAuthority::new).toList();
+        return UsernamePasswordAuthenticationToken.authenticated(user.getId(), null, roles);
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof Long userId) {
+            HttpSession session = request.getSession(false);
+            Optional<UserAccount> user = users.findById(userId);
+            if (session == null || user.isEmpty() || !valid(session, user.get())) {
+                SecurityContextHolder.clearContext();
+                if (session != null) {
+                    session.invalidate();
+                }
+            } else {
+                SecurityContext context = SecurityContextHolder.createEmptyContext();
+                context.setAuthentication(authentication(user.get()));
+                SecurityContextHolder.setContext(context);
+                request.setAttribute(CurrentUser.ATTRIBUTE, user.get());
+            }
+        }
+        chain.doFilter(request, response);
+    }
+
+    private boolean valid(HttpSession session, UserAccount user) {
+        Object authTime = session.getAttribute(AUTH_TIME);
+        long signedIn = authTime instanceof Long value ? value : 0;
+        boolean passwordChanged = user.getPasswordChangedAt() != null
+                && user.getPasswordChangedAt().toInstant(ZoneOffset.UTC).toEpochMilli() > signedIn;
+        boolean tooOld = System.currentTimeMillis() - session.getCreationTime() > sessionMillis;
+        return user.isActive() && !passwordChanged && !tooOld;
+    }
+}

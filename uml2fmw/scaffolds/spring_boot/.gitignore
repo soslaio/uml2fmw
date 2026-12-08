@@ -1,0 +1,7 @@
+backend/target/
+backend/data/
+.env
+node_modules/
+frontend/dist/
+.idea/
+*.iml

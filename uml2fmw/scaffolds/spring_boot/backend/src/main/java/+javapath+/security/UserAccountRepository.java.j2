@@ -1,0 +1,14 @@
+package [[ app.java_package ]].security;
+
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface UserAccountRepository extends JpaRepository<UserAccount, Long> {
+
+    Optional<UserAccount> findByUsername(String username);
+
+    @Query("select count(u) from UserAccount u join u.roles r where r = :role and u.active = true and u.id <> :exclude")
+    long countActiveWithRoleExcept(@Param("role") String role, @Param("exclude") Long exclude);
+}

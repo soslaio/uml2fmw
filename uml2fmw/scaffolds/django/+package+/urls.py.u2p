@@ -1,0 +1,21 @@
+"""URLs of the ${project.name} pages."""
+
+from django.urls import path
+
+from . import views
+
+app_name = '${app.label}'
+
+urlpatterns = [
+    path('', views.HomeView.as_view(), name='home'),<tal:m repeat="model app.view_models">
+    path('${model.url_path}/', views.${model.name}List.as_view(),
+         name='${model.url_path}-list'),
+    path('${model.url_path}/add/', views.${model.name}Create.as_view(),
+         name='${model.url_path}-create'),
+    path('${model.url_path}/<${model.pk_converter}:pk>/', views.${model.name}Detail.as_view(),
+         name='${model.url_path}-detail'),
+    path('${model.url_path}/<${model.pk_converter}:pk>/edit/', views.${model.name}Update.as_view(),
+         name='${model.url_path}-update'),
+    path('${model.url_path}/<${model.pk_converter}:pk>/delete/', views.${model.name}Delete.as_view(),
+         name='${model.url_path}-delete'),</tal:m>
+]

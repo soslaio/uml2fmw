@@ -1,0 +1,15 @@
+"""Forms of the ${project.name} models."""
+
+from django import forms
+
+from . import models
+<tal:m repeat="model app.view_models">
+
+class ${model.name}Form(forms.ModelForm):
+    class Meta:
+        model = models.${model.name}
+        fields = '__all__'<tal:w condition="model.form_widgets">
+        widgets = {<tal:r repeat="widget model.form_widgets">
+            ${structure: repr(widget[0])}: ${structure: widget[1]},</tal:r>
+        }</tal:w>
+</tal:m>

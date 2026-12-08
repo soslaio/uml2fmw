@@ -1,0 +1,16 @@
+"""Roles and permissions of [[ project.name ]], generated from the UML model.
+
+They come from the tagged values "roles" (model), "view_roles", "create_roles", "update_roles" and
+"delete_roles" (model or classes). Each role is a Django group; its permissions are set from this file
+after every 'python manage.py migrate' (see security.py). The 'admin' role can do everything, including
+managing users in the admin site.
+"""
+
+ADMIN = 'admin'
+ACTIONS = ('view', 'create', 'update', 'delete')
+
+#: (name, label, description) of each role.
+ROLES = [[ app.roles_source ]]
+
+#: Model (Django model name) -> action -> roles allowed.
+PERMISSIONS = [[ app.permissions_source ]]

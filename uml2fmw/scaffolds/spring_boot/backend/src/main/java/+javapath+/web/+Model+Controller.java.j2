@@ -1,0 +1,114 @@
+package [[ app.java_package ]].web;
+
+import [[ app.java_package ]].api.Changes;
+import [[ app.java_package ]].api.Crud;
+import [[ app.java_package ]].api.ObjectRef;
+import [[ app.java_package ]].api.OffsetLimit;
+import [[ app.java_package ]].api.Paginated;
+import [[ app.java_package ]].domain.[[ model.java_name ]];
+import [[ app.java_package ]].dto.[[ model.java_name ]]Dto;
+[% for entity in [model] + model.referenced_entities %]
+import [[ app.java_package ]].repository.[[ entity.java_name ]]Repository;
+[% endfor %]
+[% if model.pk_java_type == 'UUID' %]
+import java.util.UUID;
+[% endif %]
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * CRUD endpoints of [[ model.name ]]: /api/[[ model.url_path ]].
+ *
+ * <p>Permissions (roles, see SecurityConfig): [% for action in ['view', 'create', 'update', 'delete'] %][[ action ]] = [[ model.permissions[action]|join(', ') ]][[ '; ' if not loop.last else '.' ]][% endfor %]
+
+ */
+@RestController
+@RequestMapping("/api/[[ model.url_path ]]")
+public class [[ model.java_name ]]Controller {
+
+    private static final String RESOURCE = "[[ model.url_path ]]";
+    private static final Sort ORDER = [[ model.sort_source ]];
+
+[% for entity in [model] + model.referenced_entities %]
+    private final [[ entity.java_name ]]Repository [[ entity.repository_field ]];
+[% endfor %]
+    private final Crud crud;
+
+    public [[ model.java_name ]]Controller([% for entity in [model] + model.referenced_entities %][[ entity.java_name ]]Repository [[ entity.repository_field ]], [% endfor %]Crud crud) {
+[% for entity in [model] + model.referenced_entities %]
+        this.[[ entity.repository_field ]] = [[ entity.repository_field ]];
+[% endfor %]
+        this.crud = crud;
+    }
+
+    @GetMapping
+    @Transactional(readOnly = true)
+    public Paginated<[[ model.java_name ]]Dto.Read> list(@RequestParam(defaultValue = "0") long offset,
+                                             @RequestParam(defaultValue = "25") int limit) {
+        // Spring Data's Page (fully qualified: the model may have a class named Page).
+        org.springframework.data.domain.Page<[[ model.java_name ]]> page = [[ model.repository_field ]].findAll(new OffsetLimit(offset, limit, ORDER));
+        return new Paginated<>(page.getContent().stream().map(this::read).toList(), page.getTotalElements());
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public [[ model.java_name ]]Dto.Read create(@RequestBody(required = false) JsonNode body) {
+        [[ model.java_name ]]Dto.Create data = crud.parse(body, [[ model.java_name ]]Dto.Create.class);
+        [[ model.java_name ]] entity = new [[ model.java_name ]]();
+        Changes changes = new Changes(true);
+[% for field in model.create_fields %]
+[% for line in field.apply_lines(model, False) %]
+        [[ line ]]
+[% endfor %]
+[% endfor %]
+        return read(crud.save([[ model.repository_field ]], entity, RESOURCE, changes));
+    }
+
+    @GetMapping("/{pk}")
+    @Transactional(readOnly = true)
+    public [[ model.java_name ]]Dto.Read get(@PathVariable [[ model.pk_java_type ]] pk) {
+        return read(crud.find([[ model.repository_field ]], pk, "[[ model.name ]]"));
+    }
+
+    @PatchMapping("/{pk}")
+    @Transactional
+    public [[ model.java_name ]]Dto.Read update(@PathVariable [[ model.pk_java_type ]] pk, @RequestBody(required = false) JsonNode body) {
+        [[ model.java_name ]]Dto.Update data = crud.parse(body, [[ model.java_name ]]Dto.Update.class);
+        [[ model.java_name ]] entity = crud.find([[ model.repository_field ]], pk, "[[ model.name ]]");
+        Changes changes = new Changes(false);
+[% for field in model.update_fields %]
+[% for line in field.apply_lines(model, True) %]
+        [[ line ]]
+[% endfor %]
+[% endfor %]
+        return read(crud.save([[ model.repository_field ]], entity, RESOURCE, changes));
+    }
+
+    @DeleteMapping("/{pk}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void delete(@PathVariable [[ model.pk_java_type ]] pk) {
+        crud.delete([[ model.repository_field ]], crud.find([[ model.repository_field ]], pk, "[[ model.name ]]"), RESOURCE);
+    }
+
+    private [[ model.java_name ]]Dto.Read read([[ model.java_name ]] entity) {
+        return new [[ model.java_name ]]Dto.Read(
+[% for argument in model.read_arguments %]
+                [[ argument ]][[ ',' if not loop.last else '' ]]
+[% endfor %]
+        );
+    }
+}

@@ -1,0 +1,14 @@
+"""Admin registration of the ${project.name} models."""
+
+from django.contrib import admin
+
+from . import models
+<tal:m repeat="model app.concrete_models">
+
+@admin.register(models.${model.name})
+class ${model.name}Admin(admin.ModelAdmin):<tal:l condition="model.list_display">
+    list_display = ${structure: model.list_display}</tal:l><tal:s condition="model.search_fields">
+    search_fields = ${structure: model.search_fields}</tal:s><tal:f condition="model.list_filter">
+    list_filter = ${structure: model.list_filter}</tal:f><tal:p condition="not (model.list_display or model.search_fields or model.list_filter)">
+    pass</tal:p>
+</tal:m>

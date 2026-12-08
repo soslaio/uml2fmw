@@ -1,0 +1,76 @@
+"""Description of the API generated from the UML model, and creation of valid sample objects."""
+
+import uuid
+
+import pytest
+
+# For each endpoint: its primary key, the fields accepted on creation (name, kind, required, options)
+# and the references to other objects (name, endpoint, required, many).
+MODELS = [[ app.test_specs ]]
+
+
+class Factory:
+    """Creates valid objects through the API, creating their required related objects first."""
+
+    def __init__(self, client):
+        self.client = client
+        self.counter = 0
+
+    def sample(self, kind, options):
+        self.counter += 1
+        n = self.counter
+        if 'choices' in options:
+            return options['choices'][0]
+        if kind in ('string', 'text'):
+            value = 's%d' % n
+            return value[-options['max_length']:] if 'max_length' in options else value
+        if kind == 'email':
+            return 'user%d@example.com' % n
+        if kind == 'url':
+            return 'https://example.com/%d' % n
+        if kind in ('integer', 'number'):
+            return n
+        if kind == 'decimal':
+            places = options.get('decimal_places', 2)
+            digits = options.get('max_digits', 10) - places
+            whole = str(n % (10 ** min(digits, 3))) if digits > 0 else '0'
+            return whole + ('.' + '5' * places if places else '')
+        if kind == 'boolean':
+            return True
+        if kind == 'date':
+            return '2024-01-%02d' % (n % 28 + 1)
+        if kind == 'datetime':
+            return '2024-01-01T10:%02d:00' % (n % 60)
+        if kind == 'time':
+            return '10:%02d:00' % (n % 60)
+        if kind == 'duration':
+            return 3600
+        if kind == 'uuid':
+            return str(uuid.uuid4())
+        if kind == 'json':
+            return ['value %d' % n]
+        return 's%d' % n
+
+    def payload(self, endpoint, creating=()):
+        spec = MODELS[endpoint]
+        data = {}
+        for name, kind, required, options in spec['fields']:
+            data[name] = self.sample(kind, options)
+        for name, target, required, many in spec['refs']:
+            if not required:
+                continue
+            if target in creating:
+                pytest.skip('%s requires a cycle of related objects' % endpoint)
+            pk = self.create(target, creating + (endpoint,))[MODELS[target]['pk']]
+            data[name] = [pk] if many else pk
+        return data
+
+    def create(self, endpoint, creating=()):
+        response = self.client.post('/api/%s' % endpoint, json=self.payload(endpoint, creating))
+        assert response.status_code == 201, response.text
+        return response.json()
+
+
+def missing_pk(endpoint):
+    """A well-formed primary key that doesn't exist."""
+    return {'int': 999999, 'uuid': str(uuid.uuid4())}.get(MODELS[endpoint]['pk_type'], 'missing-key')

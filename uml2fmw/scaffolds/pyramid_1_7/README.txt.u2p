@@ -6,9 +6,52 @@ Getting Started
 
 - cd <directory containing this file>
 
-- $VENV/bin/pip install -e .
+- $VENV/bin/pip install -e ".[testing]"
 
-- $VENV/bin/initialize_${project.name}_db development.ini
+- ADMIN_USERNAME=admin ADMIN_PASSWORD='a long unique password' \
+  $VENV/bin/initialize_${project.package}_db development.ini
+
+  (creates the tables and, when there is none, the first administrator)
 
 - $VENV/bin/pserve development.ini
 
+- $VENV/bin/pytest        (tests)
+
+Users and roles
+---------------
+
+Every page requires signing in (/login). This application has no user
+administration pages: manage the users with the command line
+
+    ${project.package}_users development.ini list
+    ${project.package}_users development.ini add USERNAME --roles editor,viewer
+    ${project.package}_users development.ini roles USERNAME --roles viewer
+    ${project.package}_users development.ini password USERNAME
+    ${project.package}_users development.ini deactivate USERNAME
+
+Roles (the "roles" tagged value of the UML model, or the default ones):
+
+${structure: pyramid.role_lines}
+
+What each role can do with the classes that have pages (tagged values
+view_roles, create_roles, update_roles and delete_roles; see permissions.py):
+
+${structure: pyramid.permission_lines}
+
+The pages of this scaffold are creation forms: they require the "create"
+permission. Use permissions.can() (or permission='<class>:<action>' in
+view_config) in the views you add.
+
+Security measures: passwords hashed with Argon2 (at least 10 characters),
+accounts locked for 15 minutes after 5 failed sign-ins, signed HttpOnly
+session cookies (Secure in production.ini) ending after 8 hours or when the
+password changes, CSRF tokens in every form, security headers, and an audit
+log of sign-ins and sign-outs (table audit_log).
+
+Production
+----------
+
+production.ini reads the session secret from the SESSION_SECRET environment
+variable (a long random value) and only sends the session cookie over HTTPS:
+
+    SESSION_SECRET=... $VENV/bin/pserve production.ini

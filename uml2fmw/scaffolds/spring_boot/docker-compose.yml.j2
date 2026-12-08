@@ -1,0 +1,37 @@
+# Application + PostgreSQL. Start with: docker compose up --build
+# Set POSTGRES_PASSWORD and ADMIN_PASSWORD in a .env file (see .env.example) first.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: [[ project.package ]]
+      POSTGRES_USER: [[ project.package ]]
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U [[ project.package ]] -d [[ project.package ]]"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  web:
+    build: .
+    environment:
+      DATABASE_URL: postgres://[[ project.package ]]:${POSTGRES_PASSWORD:-change-me}@db:5432/[[ project.package ]]
+      APP_ENV: production
+      # First administrator, created when the database has none.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      # Secure cookies need HTTPS; set COOKIE_SECURE=false only to try the application over plain HTTP.
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    ports:
+      - "${PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:

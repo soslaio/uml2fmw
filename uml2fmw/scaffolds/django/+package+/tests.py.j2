@@ -1,0 +1,166 @@
+"""Tests of the generated application: pages, access control, roles, sign-in and audit log."""
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.test import TestCase
+from django.urls import reverse
+
+from audit.models import AuditEntry
+
+from . import roles
+
+APP_NAME = '[[ app.label ]]'
+PASSWORD = 'correct horse battery staple'
+# URL prefix -> (model name, a well-formed primary key that doesn't exist).
+PAGES = [[ app.test_pages_source ]]
+ADMIN_MODELS = [
+[% for model in app.concrete_models %]
+    '[[ model.name|lower ]]',
+[% endfor %]
+]
+ROLES = [name for name, _, _ in roles.ROLES]
+
+
+def url(name, *args):
+    return reverse('%s:%s' % (APP_NAME, name), args=args)
+
+
+def create_user(username, *role_names, **extra):
+    user = get_user_model().objects.create_user(username, password=PASSWORD, **extra)
+    user.groups.set(Group.objects.filter(name__in=role_names))
+    return user
+
+
+class AccessTests(TestCase):
+
+    def test_pages_require_signing_in(self):
+        urls = [url('home')] + [url('%s-list' % prefix) for prefix in PAGES]
+        urls += [url('%s-create' % prefix) for prefix in PAGES]
+        for page in urls:
+            with self.subTest(page=page):
+                response = self.client.get(page)
+                self.assertRedirects(response, '%s?next=%s' % (reverse('login'), page))
+
+    def test_roles_are_groups_with_their_permissions(self):
+        for role in ROLES:
+            group = Group.objects.get(name=role)
+            codenames = set(group.permissions.filter(content_type__app_label=APP_NAME)
+                            .values_list('codename', flat=True))
+            for model, allowed in roles.PERMISSIONS.items():
+                for action, prefix in (('view', 'view'), ('create', 'add'), ('update', 'change'),
+                                       ('delete', 'delete')):
+                    expected = role == roles.ADMIN or role in allowed[action]
+                    with self.subTest(role=role, model=model, action=action):
+                        self.assertEqual('%s_%s' % (prefix, model) in codenames, expected)
+
+    def test_each_role_sees_what_its_permissions_allow(self):
+        for role in ROLES:
+            self.client.force_login(create_user('user-%s' % role, role))
+            for prefix, (model, missing) in PAGES.items():
+                allowed = roles.PERMISSIONS[model]
+                checks = [('view', '%s-list' % prefix, (), 200), ('view', '%s-detail' % prefix, (missing,), 404),
+                          ('create', '%s-create' % prefix, (), 200),
+                          ('update', '%s-update' % prefix, (missing,), 404),
+                          ('delete', '%s-delete' % prefix, (missing,), 404)]
+                for action, name, args, ok in checks:
+                    expected = ok if role == roles.ADMIN or role in allowed[action] else 403
+                    with self.subTest(role=role, page=name):
+                        self.assertEqual(self.client.get(url(name, *args)).status_code, expected)
+
+    def test_users_without_roles_see_nothing(self):
+        self.client.force_login(create_user('nobody'))
+        self.assertEqual(self.client.get(url('home')).status_code, 200)
+        for prefix in PAGES:
+            self.assertEqual(self.client.get(url('%s-list' % prefix)).status_code, 403)
+
+    def test_admin_role_gives_access_to_the_admin_site(self):
+        user = create_user('ana')
+        self.assertFalse(user.is_staff)
+        user.groups.add(Group.objects.get(name=roles.ADMIN))
+        user.refresh_from_db()
+        self.assertTrue(user.is_staff)
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(reverse('admin:auth_user_changelist')).status_code, 200)
+        user.groups.clear()
+        user.refresh_from_db()
+        self.assertFalse(user.is_staff)
+
+
+class SignInTests(TestCase):
+
+    def sign_in(self, username, password):
+        return self.client.post(reverse('login'), {'username': username, 'password': password})
+
+    def test_sign_in_and_out(self):
+        create_user('ana', ROLES[-1])
+        self.assertRedirects(self.sign_in('ana', PASSWORD), url('home'))
+        self.assertEqual(self.client.get(url('home')).status_code, 200)
+        self.client.post(reverse('logout'))
+        self.assertEqual(self.client.get(url('home')).status_code, 302)
+
+    def test_wrong_password(self):
+        create_user('ana')
+        response = self.sign_in('ana', 'wrong password')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Invalid username or password.')
+
+    def test_account_is_locked_after_repeated_failures(self):
+        create_user('ana')
+        for _ in range(5):
+            self.sign_in('ana', 'wrong password')
+        response = self.sign_in('ana', PASSWORD)
+        self.assertEqual(response.status_code, 429)
+        self.assertContains(response, 'Account locked', status_code=429)
+
+    def test_sign_ins_and_changes_are_audited(self):
+        create_user('ana', ROLES[-1])
+        self.sign_in('ana', 'wrong password')
+        self.sign_in('ana', PASSWORD)
+        actions = list(AuditEntry.objects.filter(username='ana').values_list('action', flat=True))
+        self.assertIn('login_failed', actions)
+        self.assertIn('login', actions)
+        entry = AuditEntry.objects.filter(entity='auth.user', action='create').first()
+        self.assertEqual(entry.object_label, 'ana')
+        self.assertEqual(entry.changes['password'], 'changed')  # never the hash
+
+    def test_password_change(self):
+        create_user('ana')
+        self.client.force_login(get_user_model().objects.get(username='ana'))
+        response = self.client.post(reverse('password_change'), {
+            'old_password': PASSWORD, 'new_password1': 'short', 'new_password2': 'short'})
+        self.assertEqual(response.status_code, 200)  # rejected: too short
+        response = self.client.post(reverse('password_change'), {
+            'old_password': PASSWORD, 'new_password1': 'another good secret', 'new_password2': 'another good secret'})
+        self.assertRedirects(response, reverse('password_change_done'))
+
+    def test_security_headers(self):
+        response = self.client.get(reverse('login'))
+        self.assertIn("script-src 'self'", response['Content-Security-Policy'])
+        self.assertEqual(response['X-Frame-Options'], 'DENY')
+        self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
+
+
+class PageTests(TestCase):
+
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_superuser('admin', 'admin@example.com', PASSWORD))
+
+    def test_home_page(self):
+        self.assertEqual(self.client.get(url('home')).status_code, 200)
+
+    def test_list_and_create_pages(self):
+        for prefix in PAGES:
+            for action in ('list', 'create'):
+                with self.subTest(prefix=prefix, action=action):
+                    self.assertEqual(self.client.get(url('%s-%s' % (prefix, action))).status_code, 200)
+
+    def test_missing_object_returns_404(self):
+        for prefix, (model, missing) in PAGES.items():
+            with self.subTest(prefix=prefix):
+                self.assertEqual(self.client.get(url('%s-detail' % prefix, missing)).status_code, 404)
+
+    def test_admin_changelist_pages(self):
+        for model in ADMIN_MODELS:
+            with self.subTest(model=model):
+                response = self.client.get(reverse('admin:%s_%s_changelist' % (APP_NAME, model)))
+                self.assertEqual(response.status_code, 200)

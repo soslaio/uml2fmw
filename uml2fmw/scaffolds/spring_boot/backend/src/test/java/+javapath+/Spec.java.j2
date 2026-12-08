@@ -1,0 +1,23 @@
+package [[ app.java_package ]];
+
+import java.util.List;
+import java.util.Map;
+
+/** Description of the API generated from the UML model (endpoints, fields accepted on creation, references). */
+final class Spec {
+
+    record FieldSpec(String name, String kind, boolean required, Map<String, Object> options) {
+    }
+
+    record RefSpec(String name, String target, boolean required, boolean many) {
+    }
+
+    record ModelSpec(String pk, String pkType, List<FieldSpec> fields, List<RefSpec> refs, FieldSpec update) {
+    }
+
+    static final Map<String, ModelSpec> MODELS = Map.ofEntries(
+[[ app.test_spec_source ]]);
+
+    private Spec() {
+    }
+}

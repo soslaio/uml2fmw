@@ -1,0 +1,250 @@
+package [[ app.java_package ]];
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import [[ app.java_package ]].security.UserAccount;
+import [[ app.java_package ]].security.UserAccountRepository;
+import java.sql.Connection;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/** Base of the tests: a clean database, users, signed-in clients and valid sample objects. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+abstract class TestSupport {
+
+    static final String PASSWORD = "correct horse battery staple";
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    ObjectMapper mapper;
+
+    @Autowired
+    UserAccountRepository users;
+
+    @Autowired
+    PasswordEncoder encoder;
+
+    @Autowired
+    DataSource dataSource;
+
+    /** Response of the API. */
+    record Response(int status, String body, JsonNode json, MockHttpServletResponse raw) {
+    }
+
+    /** A browser: its session (after signing in) and CSRF token. */
+    class Client {
+        MockHttpSession session;
+        String csrf;
+
+        Response get(String url) throws Exception {
+            return send(MockMvcRequestBuilders.get(url));
+        }
+
+        Response post(String url, Object body) throws Exception {
+            return send(MockMvcRequestBuilders.post(url), body);
+        }
+
+        Response patch(String url, Object body) throws Exception {
+            return send(MockMvcRequestBuilders.patch(url), body);
+        }
+
+        Response delete(String url) throws Exception {
+            return send(MockMvcRequestBuilders.delete(url));
+        }
+
+        Response send(MockHttpServletRequestBuilder request, Object body) throws Exception {
+            return send(request.contentType(MediaType.APPLICATION_JSON)
+                    .content(body instanceof String text ? text : mapper.writeValueAsString(body)));
+        }
+
+        Response send(MockHttpServletRequestBuilder request) throws Exception {
+            if (session != null) {
+                request.session(session);
+            }
+            if (csrf != null) {
+                request.header("X-CSRF-Token", csrf);
+            }
+            MvcResult result = mockMvc.perform(request).andReturn();
+            MockHttpServletResponse response = result.getResponse();
+            String text = response.getContentAsString();
+            JsonNode json = text.isEmpty() ? null : mapper.readTree(text);
+            if (result.getRequest().getSession(false) instanceof MockHttpSession current) {
+                session = current;
+            }
+            return new Response(response.getStatus(), text, json, response);
+        }
+    }
+
+    @BeforeEach
+    void cleanDatabase() throws Exception {
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        String product;
+        try (Connection connection = dataSource.getConnection()) {
+            product = connection.getMetaData().getDatabaseProductName().toLowerCase();
+        }
+        if (product.contains("postgres")) {
+            List<String> tables = jdbc.queryForList("select tablename from pg_tables where schemaname = "
+                    + "current_schema() and tablename <> 'flyway_schema_history'", String.class);
+            jdbc.execute("truncate table " + String.join(", ", tables.stream().map(t -> "\"" + t + "\"").toList())
+                    + " restart identity cascade");
+        } else {
+            List<String> tables = jdbc.queryForList("select table_name from information_schema.tables where "
+                    + "table_schema = 'PUBLIC' and table_type = 'BASE TABLE'", String.class);
+            jdbc.execute("set referential_integrity false");
+            for (String table : tables) {
+                if (!table.equalsIgnoreCase("flyway_schema_history")) {
+                    jdbc.execute("truncate table \"" + table + "\" restart identity");
+                }
+            }
+            jdbc.execute("set referential_integrity true");
+        }
+    }
+
+    Client anonymous() {
+        return new Client();
+    }
+
+    UserAccount createUser(String username, String... roles) {
+        UserAccount user = new UserAccount();
+        user.setUsername(username);
+        user.setPasswordHash(encoder.encode(PASSWORD));
+        user.setRoles(Set.of(roles));
+        return users.save(user);
+    }
+
+    Client signIn(String username, String password) throws Exception {
+        Client client = new Client();
+        Response response = client.post("/api/auth/login", Map.of("username", username, "password", password));
+        assertEquals(200, response.status(), response.body());
+        client.csrf = response.json().get("csrf_token").asString();
+        return client;
+    }
+
+    /** A client signed in as a (new) user with ``roles``. */
+    Client signInAs(String... roles) throws Exception {
+        String username = roles.length == 0 ? "no-roles" : String.join("-", roles);
+        if (users.findByUsername(username).isEmpty()) {
+            createUser(username, roles);
+        }
+        return signIn(username, PASSWORD);
+    }
+
+    Client admin() throws Exception {
+        return signInAs("admin");
+    }
+
+    static List<String> endpoints() {
+        return Spec.MODELS.keySet().stream().sorted().toList();
+    }
+
+    static Object missingPk(String endpoint) {
+        return switch (Spec.MODELS.get(endpoint).pkType()) {
+            case "int" -> 999999;
+            case "uuid" -> UUID.randomUUID().toString();
+            default -> "missing-key";
+        };
+    }
+
+    /** Creates valid objects through the API, creating their required related objects first. */
+    class Factory {
+        final Client client;
+        int counter;
+
+        Factory(Client client) {
+            this.client = client;
+        }
+
+        Object sample(String kind, Map<String, Object> options) {
+            counter++;
+            int n = counter;
+            if (options.containsKey("choices")) {
+                return ((List<?>) options.get("choices")).get(0);
+            }
+            switch (kind) {
+                case "string", "text" -> {
+                    String value = "s" + n;
+                    Object max = options.get("max_length");
+                    return max == null ? value : value.substring(Math.max(0, value.length() - (Integer) max));
+                }
+                case "email" -> { return "user" + n + "@example.com"; }
+                case "url" -> { return "https://example.com/" + n; }
+                case "integer", "number" -> { return n; }
+                case "decimal" -> {
+                    int places = (Integer) options.getOrDefault("decimal_places", 2);
+                    int digits = (Integer) options.getOrDefault("max_digits", 10) - places;
+                    String whole = digits > 0 ? String.valueOf(n % (int) Math.pow(10, Math.min(digits, 3))) : "0";
+                    return whole + (places > 0 ? "." + "5".repeat(places) : "");
+                }
+                case "boolean" -> { return true; }
+                case "date" -> { return String.format("2024-01-%02d", n % 28 + 1); }
+                case "datetime" -> { return String.format("2024-01-01T10:%02d:00", n % 60); }
+                case "time" -> { return String.format("10:%02d:00", n % 60); }
+                case "duration" -> { return "PT1H"; }
+                case "uuid" -> { return UUID.randomUUID().toString(); }
+                case "json" -> { return List.of("value " + n); }
+                default -> { return "s" + n; }
+            }
+        }
+
+        Map<String, Object> payload(String endpoint, List<String> creating) throws Exception {
+            Spec.ModelSpec spec = Spec.MODELS.get(endpoint);
+            Map<String, Object> data = new LinkedHashMap<>();
+            for (Spec.FieldSpec field : spec.fields()) {
+                data.put(field.name(), sample(field.kind(), field.options()));
+            }
+            for (Spec.RefSpec ref : spec.refs()) {
+                if (!ref.required()) {
+                    continue;
+                }
+                Assumptions.assumeFalse(creating.contains(ref.target()),
+                        endpoint + " requires a cycle of related objects");
+                List<String> path = new ArrayList<>(creating);
+                path.add(endpoint);
+                JsonNode related = create(ref.target(), path);
+                Object pk = value(related.get(Spec.MODELS.get(ref.target()).pk()));
+                data.put(ref.name(), ref.many() ? List.of(pk) : pk);
+            }
+            return data;
+        }
+
+        JsonNode create(String endpoint) throws Exception {
+            return create(endpoint, List.of());
+        }
+
+        JsonNode create(String endpoint, List<String> creating) throws Exception {
+            Response response = client.post("/api/" + endpoint, payload(endpoint, creating));
+            assertEquals(201, response.status(), response.body());
+            return response.json();
+        }
+    }
+
+    static Object value(JsonNode node) {
+        return node.isNumber() ? node.numberValue() : node.asString();
+    }
+}

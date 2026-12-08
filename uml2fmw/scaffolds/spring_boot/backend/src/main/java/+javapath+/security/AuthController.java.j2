@@ -1,0 +1,188 @@
+package [[ app.java_package ]].security;
+
+import [[ app.java_package ]].api.ValidationFailed;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+
+/** Sign in/out, current user and password change: /api/auth. */
+@RestController("security.authController") // explicit bean names cannot clash with <Model>Controller
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    private final UserAccountRepository users;
+    private final LoginAttemptRepository attempts;
+    private final AuditService audit;
+    private final CurrentUser currentUser;
+    private final PasswordEncoder encoder;
+    private final SecurityContextRepository contexts;
+    private final CsrfTokenRepository csrfTokens;
+    private final int maxFailures;
+    private final int maxFailuresPerAddress;
+    private final int lockMinutes;
+    private final String dummyHash;
+
+    public AuthController(UserAccountRepository users, LoginAttemptRepository attempts, AuditService audit,
+                          CurrentUser currentUser, PasswordEncoder encoder, SecurityContextRepository contexts,
+                          CsrfTokenRepository csrfTokens, @Value("${app.login-max-failures:5}") int maxFailures,
+                          @Value("${app.login-max-failures-per-ip:50}") int maxFailuresPerAddress,
+                          @Value("${app.login-lock-minutes:15}") int lockMinutes) {
+        this.users = users;
+        this.attempts = attempts;
+        this.audit = audit;
+        this.currentUser = currentUser;
+        this.encoder = encoder;
+        this.contexts = contexts;
+        this.csrfTokens = csrfTokens;
+        this.maxFailures = maxFailures;
+        this.maxFailuresPerAddress = maxFailuresPerAddress;
+        this.lockMinutes = lockMinutes;
+        // Hash compared when the user doesn't exist: same time, no user enumeration by timing.
+        this.dummyHash = encoder.encode("dummy password for timing");
+    }
+
+    static String text(JsonNode body, String field, int maxLength) {
+        JsonNode value = body == null ? null : body.get(field);
+        if (value == null || !value.isString()) {
+            throw new ValidationFailed(field, "Field required");
+        }
+        String text = value.asString();
+        if (text.length() > maxLength) {
+            throw new ValidationFailed(field, "At most " + maxLength + " characters.");
+        }
+        return text;
+    }
+
+    public static Map<String, Object> payload(UserAccount user, String csrfToken) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("id", user.getId());
+        payload.put("username", user.getUsername());
+        payload.put("full_name", user.getFullName());
+        payload.put("email", user.getEmail());
+        payload.put("roles", List.copyOf(user.getRoles()));
+        payload.put("is_admin", user.getRoles().contains(Permissions.ADMIN));
+        payload.put("permissions", Permissions.allowedActions(user.getRoles()));
+        if (csrfToken != null) {
+            payload.put("csrf_token", csrfToken);
+        }
+        return payload;
+    }
+
+    private void checkLoginAllowed(String username, String ip) {
+        LocalDateTime since = LocalDateTime.now(ZoneOffset.UTC).minusMinutes(lockMinutes);
+        LocalDateTime lastSuccess = attempts.lastSuccess(username);
+        LocalDateTime accountSince = lastSuccess != null && lastSuccess.isAfter(since) ? lastSuccess : since;
+        if (attempts.failuresOfUser(username, accountSince) >= maxFailures
+                || attempts.failuresOfAddress(ip, since) >= maxFailuresPerAddress) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many failed sign-in attempts. Try again in " + lockMinutes + " minutes.");
+        }
+    }
+
+    @PostMapping("/login")
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> login(@RequestBody(required = false) JsonNode body,
+                                                     HttpServletRequest request, HttpServletResponse response) {
+        String username = text(body, "username", 150);
+        String password = text(body, "password", 256);
+        String ip = AuditService.clientIp();
+        checkLoginAllowed(username, ip);
+        UserAccount user = users.findByUsername(username).orElse(null);
+        boolean valid = encoder.matches(password, user != null ? user.getPasswordHash() : dummyHash) && user != null;
+        if (!valid || !user.isActive()) {
+            attempts.save(new LoginAttempt(username, ip, false));
+            audit.record(null, username, "login_failed", "", null, "", null);
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid username or password.");
+        }
+        attempts.save(new LoginAttempt(username, ip, true));
+        user.setLastLogin(LocalDateTime.now(ZoneOffset.UTC));
+
+        // A new session (no session fixation) holding the authentication.
+        HttpSession old = request.getSession(false);
+        if (old != null) {
+            old.invalidate();
+        }
+        request.getSession(true).setAttribute(SessionUserFilter.AUTH_TIME, System.currentTimeMillis());
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(SessionUserFilter.authentication(user));
+        SecurityContextHolder.setContext(context);
+        contexts.saveContext(context, request, response);
+        CsrfToken token = csrfTokens.generateToken(request);
+        csrfTokens.saveToken(token, request, response);
+
+        audit.record(user.getId(), user.getUsername(), "login", "", null, "", null);
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(payload(user, token.getToken()));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(HttpServletRequest request) {
+        currentUser.get().ifPresent(user -> audit.record(user.getId(), user.getUsername(), "logout", "", null, "",
+                null));
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
+        SecurityContextHolder.clearContext();
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<Map<String, Object>> me(HttpServletRequest request, HttpServletResponse response) {
+        UserAccount user = currentUser.get().orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required."));
+        CsrfToken token = csrfTokens.loadToken(request);
+        if (token == null) {
+            token = csrfTokens.generateToken(request);
+            csrfTokens.saveToken(token, request, response);
+        }
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(payload(user, token.getToken()));
+    }
+
+    @PostMapping("/password")
+    @Transactional
+    public ResponseEntity<Void> changePassword(@RequestBody(required = false) JsonNode body,
+                                               HttpServletRequest request) {
+        UserAccount user = currentUser.get().orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required."));
+        String current = text(body, "current_password", 256);
+        String password = text(body, "new_password", 256);
+        if (!encoder.matches(current, user.getPasswordHash())) {
+            throw new ValidationFailed("current_password", "The current password is not correct.");
+        }
+        List<String> problems = PasswordPolicy.problems(password, user.getUsername());
+        if (!problems.isEmpty()) {
+            throw new ValidationFailed("new_password", String.join(" ", problems));
+        }
+        user.setPasswordHash(encoder.encode(password));
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        user.setPasswordChangedAt(now);  // ends the other sessions
+        users.save(user);
+        request.getSession().setAttribute(SessionUserFilter.AUTH_TIME,
+                now.toInstant(ZoneOffset.UTC).toEpochMilli() + 1);  // ... but not this one
+        audit.record(user.getId(), user.getUsername(), "password_change", "users", user.getId(), user.getUsername(),
+                null);
+        return ResponseEntity.noContent().build();
+    }
+}

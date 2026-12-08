@@ -1,0 +1,61 @@
+package [[ app.java_package ]].domain;
+
+import jakarta.persistence.*;
+[% for module in model.imports %]
+import [[ module ]];
+[% endfor %]
+
+[% if model.javadoc %]
+[[ model.javadoc ]]
+[% endif %]
+[% for annotation in model.class_annotations %]
+[[ annotation ]]
+[% endfor %]
+[[ model.class_declaration ]]
+[% for block in model.attribute_blocks %]
+
+[% for line in block %]
+    [[ line ]]
+[% endfor %]
+[% endfor %]
+[% if model.timestamp_fields %]
+
+    @PrePersist
+    void prePersist[[ model.java_name ]]() {
+[% for field in model.timestamp_fields %]
+        this.[[ field.java_name ]] = [[ field.auto_timestamp ]];
+[% endfor %]
+    }
+[% endif %]
+[% if model.update_timestamp_fields %]
+
+    @PreUpdate
+    void preUpdate[[ model.java_name ]]() {
+[% for field in model.update_timestamp_fields %]
+        this.[[ field.java_name ]] = [[ field.auto_timestamp ]];
+[% endfor %]
+    }
+[% endif %]
+[% for type, name, attribute in model.accessors %]
+
+    public [[ type ]] get[[ name ]]() {
+        return [[ attribute ]];
+    }
+
+    public void set[[ name ]]([[ type ]] [[ attribute ]]) {
+        this.[[ attribute ]] = [[ attribute ]];
+    }
+[% endfor %]
+[% if not model.is_abstract %]
+
+    @Override
+    public Object primaryKey() {
+        return get[[ model.pk_capitalized ]]();
+    }
+[% endif %]
+
+    @Override
+    public String toString() {
+        return [[ model.representation ]];
+    }
+}

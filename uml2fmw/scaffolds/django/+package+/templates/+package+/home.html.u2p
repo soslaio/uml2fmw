@@ -1,0 +1,12 @@
+{% extends '${app.label}/base.html' %}
+
+{% block content %}
+<h1>{{ app_title }}</h1>
+<ul class="entries">
+  {% for title, url_name in entries %}
+  <li><a href="{% url url_name %}">{{ title|capfirst }}</a></li>
+  {% empty %}
+  <li>Your roles don't give access to any page yet. Ask an administrator.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

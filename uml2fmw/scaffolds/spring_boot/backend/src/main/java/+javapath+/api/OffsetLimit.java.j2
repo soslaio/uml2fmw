@@ -1,0 +1,60 @@
+package [[ app.java_package ]].api;
+
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+
+/** Pageable defined by an offset and a limit (the pagination of the API). */
+public record OffsetLimit(long offset, int limit, Sort sort) implements Pageable {
+
+    public OffsetLimit {
+        if (offset < 0 || limit < 1 || limit > 1000) {
+            throw new ValidationFailed(offset < 0 ? "offset" : "limit", "offset must be >= 0 and 1 <= limit <= 1000.",
+                    "query");
+        }
+    }
+
+    @Override
+    public int getPageNumber() {
+        return (int) (offset / limit);
+    }
+
+    @Override
+    public int getPageSize() {
+        return limit;
+    }
+
+    @Override
+    public long getOffset() {
+        return offset;
+    }
+
+    @Override
+    public Sort getSort() {
+        return sort;
+    }
+
+    @Override
+    public Pageable next() {
+        return new OffsetLimit(offset + limit, limit, sort);
+    }
+
+    @Override
+    public Pageable previousOrFirst() {
+        return new OffsetLimit(Math.max(0, offset - limit), limit, sort);
+    }
+
+    @Override
+    public Pageable first() {
+        return new OffsetLimit(0, limit, sort);
+    }
+
+    @Override
+    public Pageable withPage(int pageNumber) {
+        return new OffsetLimit((long) pageNumber * limit, limit, sort);
+    }
+
+    @Override
+    public boolean hasPrevious() {
+        return offset > 0;
+    }
+}

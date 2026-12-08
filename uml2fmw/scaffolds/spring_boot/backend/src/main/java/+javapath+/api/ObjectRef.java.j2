@@ -1,0 +1,21 @@
+package [[ app.java_package ]].api;
+
+import [[ app.java_package ]].domain.Identified;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.List;
+
+/** Reference to a related object: its primary key and a label (its toString()). */
+public record ObjectRef(@JsonProperty("pk") Object pk, @JsonProperty("label") String label) {
+
+    public static ObjectRef of(Identified entity) {
+        return entity == null ? null : new ObjectRef(entity.primaryKey(), entity.toString());
+    }
+
+    public static List<ObjectRef> list(List<? extends Identified> entities) {
+        return entities.stream().map(ObjectRef::of).toList();
+    }
+
+    public static List<Object> keys(List<? extends Identified> entities) {
+        return entities.stream().map(Identified::primaryKey).toList();
+    }
+}

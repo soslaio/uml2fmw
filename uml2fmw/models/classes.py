@@ -1,240 +1,135 @@
 # -*- coding: utf-8 -*-
-"""Classes que representam classes do modelo UML."""
+"""Classes of the UML model."""
 
 import logging
-from base import Base
-from gentle.base import OrderedDictBase
-from collections import OrderedDict
-from tagged_values import TaggedValues
-from attributes import Atributos
-from relationships import Generalizations
-from stereotypes import Stereotypes
-logger = logging.getLogger('classes')
+
+from ..containers import DictBase
+from .attributes import Attributes
+from .base import Base
+from .stereotypes import Stereotypes
+from .tagged_values import TaggedValues
+
+logger = logging.getLogger(__name__)
 
 
 class Classe(Base):
-    """Objeto que representa uma classe."""
+    """A class of the model."""
 
-    def __init__(self, attributes, xml_attributes, tagged_values, stereotypes=None):
-        self.nreferences = 0
-        self.attributes = attributes
-        self.xml_attributes = xml_attributes
-        self.tagged_values = tagged_values
-        self.parents = OrderedDict()
-        self.children = OrderedDict()
-        self.stereotypes = stereotypes
-        super(Classe, self).__init__(xml_attributes)
+    def __init__(self, id, name, attributes=None, tagged_values=None, stereotypes=None,
+                 is_abstract=False, documentation=''):
+        super(Classe, self).__init__(id=id, name=name, documentation=documentation)
+        self.attributes = attributes if attributes is not None else Attributes()
+        self.tagged_values = tagged_values if tagged_values is not None else TaggedValues()
+        self.stereotypes = stereotypes if stereotypes is not None else Stereotypes()
+        self.is_abstract = is_abstract
+        self.parents = Classes()
+        self.children = Classes()
 
     def __str__(self):
-        return_str = u'Classe "%s"' % self.name
-        return_str += str(self.attributes)
-
-        if bool(self.children):
-            return_str += '\n  Filhos:'
-            for children in self.children:
-                return_str += '\n    %s' % children.name
-
-        if bool(self.parents):
-            return_str += '\n  Pais:'
-            for parent in self.parents:
-                return_str += '\n    %s' % parent.name
-
-        return return_str
+        text = 'Class "%s"' % self.name
+        text += str(self.attributes)
+        if self.children:
+            text += '\n  Children:' + ''.join('\n    %s' % c.name for c in self.children)
+        if self.parents:
+            text += '\n  Parents:' + ''.join('\n    %s' % p.name for p in self.parents)
+        return text
 
     @property
     def association_attributes(self):
-        """Atributos de associação da classe."""
+        """Attributes of the class that represent associations."""
         return self.attributes.association_attributes
 
     @property
     def colander_tagged_values(self):
-        """Tagged values da classe relacionados aos schemas do colander."""
-        colander_class = ['title', 'description']
-        data = {tv.id: tv for tv in self.tagged_values if tv.name in colander_class}
-        return TaggedValues(data=data) if data is not None else None
+        """Tagged values of the class related to colander schemas."""
+        return TaggedValues([tv for tv in self.tagged_values if tv.name in ('title', 'description')])
 
     @property
     def is_view_class(self):
-        """Indica se a clase é uma view class."""
-        return self.stereotypes.find('name', 'view_class') is not None
+        """Whether the class has the 'view_class' stereotype."""
+        return self.stereotypes.has('view_class')
 
     @property
     def polymorphic_identity(self):
-        """Valor do tagged value 'polymorphic_identity' da classe."""
-        if bool(self.parents):
-            return self.tagged_values['polymorphic_identity'].value \
-                if 'polymorphic_identity' in self.tagged_values.keys() else self.name.lower()
-        else:
-            return None
+        """Value of the 'polymorphic_identity' tagged value (only for child classes)."""
+        if self.parents:
+            return self.tagged_values.value('polymorphic_identity', self.name.lower())
+        return None
 
     @property
     def polymorphic_on(self):
-        """Valor do tagged value 'polymorphic_on' da classe."""
-        if bool(self.children):
-            return self.tagged_values['polymorphic_on'].value \
-                if 'polymorphic_on' in self.tagged_values.keys() else 'tipo'
-        else:
-            return None
+        """Value of the 'polymorphic_on' tagged value (only for parent classes)."""
+        if self.children:
+            return self.tagged_values.value('polymorphic_on', 'tipo')
+        return None
 
     @property
     def related_classes(self):
-        """Retorna uma lista com os IDs das classes referenciadas."""
-        related_classes = list()
-
-        # Generalizações são adicionadas primeiro.
-        if bool(self.parents):
-            for parent in self.parents:
-                related_classes.append(parent.id)
-
-        # Associações são adicionadas em seguida.
-        for attribute in self.association_attributes:
-            related_classes.append(attribute.to_id)
-
-        return related_classes
+        """Ids of the classes referenced by generalizations and associations."""
+        related = [parent.id for parent in self.parents]
+        related.extend(attribute.to_id for attribute in self.association_attributes)
+        return related
 
     @property
     def tablename(self):
-        """Valor do tagged value 'tablename' da classe."""
-        return self.tagged_values['tablename'].value \
-            if 'tablename' in self.tagged_values.keys() else self.name.lower()
+        """Value of the 'tablename' tagged value, or the class name in lower case."""
+        return self.tagged_values.value('tablename', self.name.lower())
 
     @property
     def title(self):
-        """Título de apresentação da classe."""
-        return self.tagged_values['title'].value \
-            if 'title' in self.tagged_values.keys() else self.name
+        """Display title of the class."""
+        return self.tagged_values.value('title', self.name)
 
 
-class Classes(OrderedDictBase):
-    """Classes presentes no arquivo XML."""
-
-    def __init__(self, xmlobj=None, data=None, associations=None):
-        if xmlobj is not None:
-            self.__classes = OrderedDict()
-            xmlclasses = xmlobj.Models.Class
-
-            if xmlclasses is not None:
-                view_classes = OrderedDict()
-                for xmlclasse in xmlclasses:
-                    # Atributos XML da classe.
-                    xml_attributes = xmlclasse.attrib
-                    class_id = xml_attributes['Id']
-
-                    # Outros atributos da classe.
-                    class_associations = associations.filter('from_id', class_id)
-                    attributes = Atributos(xmlclasse, class_associations=class_associations)
-                    tagged_values = TaggedValues(xmlclasse, from_class=True)
-                    stereotypes = Stereotypes(xmlclasse)
-
-                    # Cria o objeto Classe e adiciona na lista de classes.
-                    classe = Classe(attributes, xml_attributes, tagged_values, stereotypes=stereotypes)
-                    classe.nreferences = len(class_associations)
-
-                    # Adiciona as classes, evitando adicionar as view classes.
-                    # As view classes tem que ser as últimas, por depender de
-                    # classes anteriores.
-                    if classe.is_view_class:
-                        view_classes[classe.id] = classe
-                    else:
-                        self.__classes[classe.id] = classe
-
-                # Se as view classes não estiverem vazias, adiciona.
-                if bool(view_classes):
-                    for vclasse in view_classes.itervalues():
-                        self.__classes[vclasse.id] = vclasse
-
-                # Conecta as classes através da lista de generalizações.
-                self.connect(xmlobj)
-
-                # Ordena as classes numa segundo uma lógica de referências.
-                # self.order()
-            else:
-                logger.debug(u'Nenhuma classe localizada.')
-        elif data is not None:
-            self.__classes = data
-        else:
-            self.__classes = OrderedDict()
-
-        # Instancia a classe superior.
-        super(Classes, self).__init__(self.__classes, Classes)
+class Classes(DictBase):
+    """Classes of the model, keyed by id."""
 
     def __str__(self):
-        strclass = ''
-        for i, classe in enumerate(self.__classes.itervalues()):
-            strclass += '\n\n' if i != 0 else ''
-            strclass += str(classe)
-        return strclass
+        return '\n\n'.join(str(c) for c in self)
 
-    def connect(self, xmlobj):
-        """Analisa a lista de generalizações recebida e faz as relações entre as classes."""
-        generalizacoes = Generalizations(xmlobj)
+    def by_name(self, name):
+        """Class named ``name`` or None."""
+        return self.find('name', name)
 
-        for classe in self.__classes.itervalues():
-            # Busca generalizações relacionadas à classe.
-            parents = OrderedDict()
-            children = OrderedDict()
+    def ordered(self):
+        """Classes sorted by their references, keeping the original order as much as possible.
 
-            for gen in generalizacoes:
-                # Localiza os filhos da classe.
-                if classe.id == gen.from_id:
-                    children[gen.to_id] = self.__classes[gen.to_id]
-
-                # Localiza os pais da classe.
-                if classe.id == gen.to_id:
-                    classe.nreferences += 1  # adiciona à genrelalização ao contador de referências.
-                    parents[gen.from_id] = self.__classes[gen.from_id]
-
-            if parents is not None:
-                classe.parents = Classes(data=parents)
-
-            if children is not None:
-                classe.children = Classes(data=children)
-
-    def order(self):
-        """Sequencia as classes baseado nas referências que as classes fazem entre elas.
-
-        Começa adicionando classes que não fazem referências a outras, seja por genralização ou associação.
-        A partir disso, busca classes que façam referências às classes anteriores, e segue repetindo esse procedimento
-        até que nenhuma nova alteração seja feita na lista.
+        Parents always come before their children (required by the generated
+        code). Classes referenced by associations come before the classes that
+        reference them whenever possible (some frameworks, like colanderalchemy,
+        need it); reference cycles are broken in the original order.
         """
-        lap = 1
-        have_changes = True
-        ordered_classes = OrderedDict()
-        while have_changes:
-            print [x.name for x in ordered_classes.itervalues()]  # <<<<--------- EXCLUIR!!!
-            have_changes = False
-            for classe in self.__classes.itervalues():
-                # Na primeira volta, carrega as classes que não fazem referências a nenhuma outras.
-                if lap == 1:
-                    if classe.nreferences == 0:
-                        ordered_classes[classe.id] = classe
-                        have_changes = True
-                else:
-                    related = OrderedDict()
-                    for oclass in ordered_classes.itervalues():
-                        if classe.id not in ordered_classes.keys():
-                            if oclass.id in classe.referenced_classes:
-                                related[classe.id] = classe
-                                have_changes = True
-                    if bool(related):
-                        ordered_classes.update(related.copy())
-            lap += 1
+        pending = list(self)
+        placed = {}
 
-        # Retorna a lista de classes ordenada inversamente.
-        self.__classes = ordered_classes
-        return ordered_classes
+        def ready(classe, soft):
+            dependencies = [p.id for p in classe.parents]
+            if soft:
+                dependencies += classe.related_classes
+            return all(d in placed or d == classe.id or d not in self for d in dependencies)
+
+        while pending:
+            chosen = next((c for c in pending if ready(c, soft=True)), None)
+            if chosen is None:
+                chosen = next((c for c in pending if ready(c, soft=False)), None)
+            if chosen is None:
+                chosen = pending[0]
+                logger.warning('Generalization cycle involving class "%s".', chosen.name)
+            pending.remove(chosen)
+            placed[chosen.id] = chosen
+        return Classes(placed)
 
     @property
     def child_classes(self):
-        """Classes que são filhas de outras classes."""
+        """Classes that specialize other classes."""
         return self.filter('parents')
 
     @property
     def parent_classes(self):
-        """Classes que são são pais de outras classes."""
+        """Classes that are specialized by other classes."""
         return self.filter('children')
 
     @property
     def view_classes(self):
-        """Lista de classes principais."""
+        """Classes with the 'view_class' stereotype."""
         return self.filter('is_view_class', True)

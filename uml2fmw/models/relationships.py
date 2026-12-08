@@ -1,107 +1,153 @@
 # -*- coding: utf-8 -*-
-"""Classes que representam relações entre as classes do diagrama."""
+"""Relationships between the classes of the model: generalizations and associations."""
 
-import logging
-from base import Base
-from gentle.base import DictBase
-from tagged_values import TaggedValues
-logger = logging.getLogger('relationships')
+import re
+
+from ..containers import DictBase
+from .base import Base
+from .stereotypes import Stereotypes
+from .tagged_values import TaggedValues
+
+#: Value used for an unbounded upper multiplicity ('*').
+MANY = None
+
+
+def parse_multiplicity(text, default=(1, 1)):
+    """Parse multiplicities such as '1', '0..1', '*', '1..*', '0..n'. Returns ``(lower, upper)``.
+
+    An unbounded upper value is returned as ``None``.
+    """
+    if text is None or not str(text).strip():
+        return default
+    text = str(text).strip()
+
+    def bound(value):
+        value = value.strip()
+        if value in ('*', 'n', 'N', '-1'):
+            return MANY
+        return int(value)
+
+    try:
+        if '..' in text:
+            lower, upper = text.split('..', 1)
+            lower = bound(lower)
+            return (0 if lower is MANY else lower), bound(upper)
+        value = bound(text)
+        return (0, MANY) if value is MANY else (value, value)
+    except ValueError:
+        match = re.match(r'^\s*(\d+)', text)
+        return (int(match.group(1)), int(match.group(1))) if match else default
+
+
+class Multiplicity(object):
+    """Mixin for elements with a ``lower``/``upper`` multiplicity."""
+
+    lower = 1
+    upper = 1
+
+    @property
+    def is_many(self):
+        """Upper bound greater than one (or unbounded)."""
+        return self.upper is MANY or self.upper > 1
+
+    @property
+    def is_optional(self):
+        return self.lower == 0
+
+    @property
+    def multiplicity(self):
+        upper = '*' if self.upper is MANY else str(self.upper)
+        return upper if str(self.lower) == upper else '%s..%s' % (self.lower, upper)
 
 
 class Relationship(Base):
-    """Representa uma relação genérica entre classes."""
+    """Generic relationship between two classes."""
 
-    @property
-    def from_id(self):
-        """Classe de origem da relação."""
-        return self.xml_attributes['From']
-
-    @property
-    def to_id(self):
-        """Classe de destino da relação."""
-        return self.xml_attributes['To']
+    from_id = None
+    to_id = None
 
 
 class Generalization(Relationship):
-    """Representação de uma generalização."""
+    """'child' is a specialization of 'parent'.
 
+    ``from_id``/``to_id`` are kept for compatibility: from = parent, to = child.
+    """
 
-class Generalizations(DictBase):
-    """Lista de generalizações do diagrama."""
-
-    def __init__(self, xmlobj=None, data=None):
-        if xmlobj is not None:
-            self.__generalizacoes = dict()
-            xmlcontainer = xmlobj.Models.ModelRelationshipContainer
-            xmlgeneralizations = xmlcontainer.iterdescendants(tag="Generalization")
-
-            if xmlgeneralizations is not None:
-                for xmlgeneralization in xmlgeneralizations:
-                    gen = Generalization(xmlgeneralization.attrib)
-
-                    # Gambiarra para evitar que sejam adicionadas generalizações em níveis abaixo do desejado.
-                    if 'Id' in gen.xml_attributes.keys():
-                        self.__generalizacoes[gen.id] = gen
-            else:
-                logger.debug(u'Nenhuma generalização localizada.')
-        elif data is not None:
-            self.__generalizacoes = data
-        else:
-            self.__generalizacoes = dict()
-
-        # Instancia a classe superior.
-        super(Generalizations, self).__init__(self.__generalizacoes, Generalizations)
-
-
-class Association(Relationship):
-    """Representa uma associação entre classes."""
-    def __init__(self, xml_attributes, tagged_values):
-        self.xml_attributes = xml_attributes
-        self.tagged_values = tagged_values
-        super(Association, self).__init__(xml_attributes)
+    def __init__(self, id, parent_id, child_id):
+        super(Generalization, self).__init__(id=id)
+        self.parent_id = parent_id
+        self.child_id = child_id
 
     @property
     def from_id(self):
-        """ID da classe de origem"""
-        return self.xml_attributes['EndRelationshipFromMetaModelElement']
+        return self.parent_id
 
     @property
     def to_id(self):
-        """ID da classe de origem"""
-        return self.xml_attributes['EndRelationshipToMetaModelElement']
+        return self.child_id
+
+
+class Generalizations(DictBase):
+    """Generalizations of the model, keyed by id."""
+
+
+class AssociationEnd(Multiplicity, Base):
+    """One end of a binary association.
+
+    The end is *typed* by ``class_id``; its multiplicity tells how many
+    instances of that class are linked to one instance of the opposite end.
+    ``aggregation == 'composite'`` means the opposite end is the whole and
+    this end is the part.
+    """
+
+    def __init__(self, class_id, name='', id=None, lower=1, upper=1, aggregation='none',
+                 navigable=False, tagged_values=None, documentation=''):
+        super(AssociationEnd, self).__init__(id=id, name=name, documentation=documentation)
+        self.class_id = class_id
+        self.lower = lower
+        self.upper = upper
+        self.aggregation = aggregation or 'none'
+        self.navigable = navigable
+        self.tagged_values = tagged_values if tagged_values is not None else TaggedValues()
+
+    def __repr__(self):
+        return '<AssociationEnd %s:%s [%s]>' % (self.name, self.class_id, self.multiplicity)
+
+    @property
+    def is_composite(self):
+        return self.aggregation == 'composite'
+
+
+class Association(Relationship):
+    """Binary association, navigated from ``source`` to ``target``."""
+
+    def __init__(self, id, source, target, name='', tagged_values=None, stereotypes=None,
+                 documentation='', implicit=False):
+        super(Association, self).__init__(id=id, name=name, documentation=documentation)
+        self.source = source
+        self.target = target
+        self.tagged_values = tagged_values if tagged_values is not None else TaggedValues()
+        self.stereotypes = stereotypes if stereotypes is not None else Stereotypes()
+        # True when created from an attribute typed by a class instead of a drawn association.
+        self.implicit = implicit
+
+    def __repr__(self):
+        return '<Association %r %s -> %s>' % (self.name, self.source, self.target)
+
+    @property
+    def from_id(self):
+        """Id of the source class."""
+        return self.source.class_id
+
+    @property
+    def to_id(self):
+        """Id of the target class."""
+        return self.target.class_id
+
+    @property
+    def ends(self):
+        return self.source, self.target
 
 
 class Associations(DictBase):
-    """Lista de associações do modelo UML."""
-    def __init__(self, xmlobj=None, data=None, class_id=None):
-        global logger
-        logger = logging.getLogger('relationships')
-        if xmlobj is not None:
-            self.__associations = dict()
-            xmlcontainer = xmlobj.Models.ModelRelationshipContainer
-            xmlassociations = xmlcontainer.iterdescendants(tag="Association")
-
-            if xmlassociations is not None:
-                for xmlassociation in xmlassociations:
-                    logger.debug(u'XML attr associação: %s' % xmlassociation.attrib)
-                    xml_attributes = xmlassociation.attrib
-                    tagged_values = TaggedValues(xmlobj=xmlassociation)
-                    association = Association(xml_attributes, tagged_values)
-
-                    # Gambiarra pra evitar que sejam adicionados associações em níveis abaixo do desejado.
-                    if 'Id' in association.xml_attributes.keys():
-                        # Verifica se é pra filtrar por classe.
-                        if class_id is not None:
-                            if association.from_id == class_id:
-                                self.__associations[association.id] = association
-                        else:
-                            self.__associations[association.id] = association
-            else:
-                logger.info(u'Nenhuma associação localizada.')
-        elif data is not None:
-            self.__associations = data
-        else:
-            self.__associations = dict()
-
-        # Instancia a classe superior.
-        super(Associations, self).__init__(self.__associations, Associations)
+    """Associations of the model, keyed by id."""

@@ -1,0 +1,49 @@
+package [[ app.java_package ]].dto;
+
+import [[ app.java_package ]].api.ObjectRef;
+import [[ app.java_package ]].domain.*;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.UUID;
+import tools.jackson.databind.JsonNode;
+
+/** Bodies and responses of /api/[[ model.url_path ]]. */
+public final class [[ model.java_name ]]Dto {
+
+    private [[ model.java_name ]]Dto() {
+    }
+
+    /** Body of POST /api/[[ model.url_path ]]. */
+    public record Create(
+[% for component in model.create_components %]
+            [[ component ]][[ ',' if not loop.last else '' ]]
+[% endfor %]
+    ) {
+    }
+
+    /** Body of PATCH /api/[[ model.url_path ]]/{pk}: only the fields sent are changed. */
+    public record Update(
+[% for component in model.update_components %]
+            [[ component ]][[ ',' if not loop.last else '' ]]
+[% endfor %]
+    ) {
+    }
+
+    /** Responses. */
+    public record Read(
+[% for component in model.read_components %]
+            [[ component ]][[ ',' if not loop.last else '' ]]
+[% endfor %]
+    ) {
+    }
+}

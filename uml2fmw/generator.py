@@ -1,98 +1,216 @@
 # -*- coding: utf-8 -*-
-"""
-    Módulo do gerador de códigos.
+"""Code generator.
 
-    Possui as classes e métodos que geram o código da aplicação Pyramid a partir de um scaffold localizado na pasta
-    'scaffolds' e dos dados objectificados do arquivo XML exportado do modelo UML.
+Copies the scaffold of the chosen framework (from the 'scaffolds' folder) to
+the output directory and renders its templates (``*.u2p`` files, Chameleon
+page templates) with the project read from the UML model.
 """
 
-import os
-import glob
 import logging
-from distutils.dir_util import copy_tree
-from chameleon import PageTemplate
-from shutil import rmtree
-from os import walk, remove, rename
-from os.path import join, exists
-from gentle.util import read_yaml, short_dir
-from models.project import Project
+import os
+import re
+import shutil
+import stat
 
-here = os.getcwd()
-configfile = os.path.join(here, 'config.yml')
-basepath = read_yaml(configfile, 'basepath')
+from chameleon import PageTemplate
+
+from .frameworks import template_context
+from .models.project import Project
+from .utils import PACKAGE_DIR, read_yaml, short_dir
+
+logger = logging.getLogger(__name__)
+
+CONFIG_FILE = os.path.join(PACKAGE_DIR, 'config.yml')
+SCAFFOLDS_DIR = os.path.join(PACKAGE_DIR, 'scaffolds')
+IGNORED_FILES = shutil.ignore_patterns('.DS_Store', '__pycache__', '*.pyc', '*.pyo')
+# File written in every generated application; only folders containing it are overwritten.
+MARKER_FILE = '.uml2fmw'
+#: Generated files that must be executable.
+EXECUTABLE_FILES = frozenset(['mvnw'])
+
+
+class GeneratorError(Exception):
+    """Invalid generator configuration or arguments."""
+
+
+def available_frameworks(config_file=CONFIG_FILE):
+    """Names of the frameworks that can be generated."""
+    return sorted(read_yaml(config_file, 'frameworks', {}))
+
+
+def available_frontends(config_file=CONFIG_FILE):
+    """Names of the frontends that can be generated (plus 'none')."""
+    return sorted(read_yaml(config_file, 'frontends', {})) + ['none']
 
 
 class Generator(object):
-    """Classe geradora de código."""
-    def __init__(self, xml_file):
-        self.project = Project.from_xml(xml_file)
+    """Generates the application of a framework (and, optionally, a frontend) from a UML model."""
+
+    def __init__(self, model_file, framework=None, output_dir='generated', config_file=CONFIG_FILE, force=False,
+                 frontend=None, options=None):
+        self.model_file = model_file
+        self.force = force
+        self.options = dict(options or {})  # framework options, e.g. {'java_package': 'com.acme.shop'}
+        self.config = read_yaml(config_file)
+        self.framework = framework or self.config.get('default_framework', 'pyramid')
+        frameworks = self.config.get('frameworks', {})
+        if self.framework not in frameworks:
+            raise GeneratorError('Unknown framework "%s". Available: %s.'
+                                 % (self.framework, ', '.join(sorted(frameworks))))
+        framework_config = frameworks[self.framework]
+        self.scaffold = framework_config['scaffold']
+        self.frontend = self._frontend(framework_config, frontend)
+        self.output_dir = os.path.abspath(output_dir)
+        self.project = Project.from_file(model_file)
+
+    def _frontend(self, framework_config, frontend):
+        supported = framework_config.get('frontends', [])
+        if frontend is None:
+            return framework_config.get('default_frontend')
+        if frontend == 'none':
+            return None
+        if frontend not in supported:
+            raise GeneratorError('The %s scaffold does not support the "%s" frontend. Available: %s.'
+                                 % (self.framework, frontend, ', '.join(supported + ['none'])
+                                    if supported else 'none'))
+        return frontend
+
+    @property
+    def destination(self):
+        """Folder of the generated application."""
+        return os.path.join(self.output_dir, self.project.package)
+
+    def _copy_scaffolds(self, to_folder):
+        logger.info('Copying "%s" scaffold to "%s"', self.scaffold, short_dir(to_folder))
+        shutil.copytree(os.path.join(SCAFFOLDS_DIR, self.scaffold), to_folder, ignore=IGNORED_FILES)
+        if self.frontend:
+            frontend_config = self.config['frontends'][self.frontend]
+            frontend_folder = os.path.join(to_folder, frontend_config.get('folder', self.frontend))
+            logger.info('Copying "%s" scaffold to "%s"', frontend_config['scaffold'], short_dir(frontend_folder))
+            shutil.copytree(os.path.join(SCAFFOLDS_DIR, frontend_config['scaffold']), frontend_folder,
+                            ignore=IGNORED_FILES, dirs_exist_ok=True)
+
+    @staticmethod
+    def _replace_paths(folder, replacements):
+        """Rename placeholder folders to (possibly nested) paths: '+javapath+' -> 'com/example/shop'."""
+        for root, dirs, _ in os.walk(folder, topdown=False):
+            for name in dirs:
+                if name in replacements:
+                    _move_contents(os.path.join(root, name), os.path.join(root, *replacements[name].split('/')))
 
     def generate(self):
-        """Gera o código da aplicação Pyramid a partir do XML."""
-        # Instancia o logger.
-        logger = logging.getLogger('generator')
+        """Generate the application. Returns a dict {generated file path: code}."""
+        to_folder = self.destination
+        engines = self.config.get('template_engines', {'u2p': 'chameleon'})
+        placeholder = self.config.get('package_placeholder', '+package+')
 
-        # Lê o scaffold a ser utilizado e mapeia as pastas de origem e destino da cópia.
-        scaffold = read_yaml(configfile, 'scaffold')
-        from_folder = join(here, 'scaffolds', scaffold)
-        to_folder = join(here, 'generated', self.project.name)
+        if os.path.exists(to_folder):
+            if not (self.force or os.path.exists(os.path.join(to_folder, MARKER_FILE))):
+                raise GeneratorError('"%s" already exists and was not generated by uml2fmw. Remove it, choose '
+                                     'another output directory or use --force to overwrite it.' % to_folder)
+            logger.info('Removing folder "%s"', short_dir(to_folder))
+            shutil.rmtree(to_folder)
+        self._copy_scaffolds(to_folder)
 
-        # Caso o diretório destino já exista, exclui.
-        if exists(to_folder):
-            logger.info(u'Excluindo pasta "%s"' % short_dir(to_folder, basepath))
-            rmtree(to_folder)
+        # Rename the placeholder folders to the package name (deepest first).
+        for root, dirs, _ in os.walk(to_folder, topdown=False):
+            for name in dirs:
+                if name == placeholder:
+                    os.rename(os.path.join(root, name), os.path.join(root, self.project.package))
 
-        # Faz a cópia de todos os arquivos na pasta de templates para a pasta de destino.
-        logger.info(u'Copiando arquivos de "%s" para "%s"' % (short_dir(from_folder, basepath),
-                                                              short_dir(to_folder, basepath)))
-        copy_tree(from_folder, to_folder)
+        context = template_context(self.framework, self.project, frontend=self.frontend, options=self.options)
+        expansions = context.pop('file_expansions', {})
+        self._replace_paths(to_folder, context.pop('path_replacements', {}))
+        templates = sorted((os.path.join(root, name), engines[name.rsplit('.', 1)[1]])
+                           for root, _, files in os.walk(to_folder) for name in files
+                           if '.' in name and name.rsplit('.', 1)[1] in engines)
 
-        # Renomeia a pasta do módulo.
-        template_module = join(to_folder, scaffold)
-        generated_module = join(to_folder, self.project.name)
-        logger.info(u'Renomeando "%s" para "%s"' % (short_dir(template_module, basepath),
-                                                    short_dir(generated_module, basepath)))
-        rename(template_module, generated_module)
+        genfiles_and_codes = {}
+        logger.info('Rendering templates.')
+        for template_file, engine in templates:
+            generated_file = template_file.rsplit('.', 1)[0]
+            template = Template(template_file, engine)
+            token = next((t for t in expansions if t in os.path.basename(generated_file)), None)
+            if token is None:
+                targets = [(generated_file, {})]
+            else:  # One file per item, e.g. '+model+.py' -> 'book.py', 'author.py'...
+                directory, name = os.path.split(generated_file)
+                targets = [(os.path.join(directory, name.replace(token, value)), extra)
+                           for value, extra in expansions[token]]
+            for path, extra in targets:
+                code = template.render(**dict(context, **extra))
+                code = tidy_code(path, code)
+                with open(path, 'w', encoding='utf-8', newline='\n') as stream:
+                    stream.write(code)
+                genfiles_and_codes[path] = code
+            os.remove(template_file)
+        logger.info('Templates rendered successfully.')
 
-        # Mapeia os templates nas pastas copiadas, usando-os como chave para os arquivos de código python.
-        template_extension = read_yaml(configfile, 'template_extension')
-        templates_and_genfiles = {tf: tf.replace('.%s' % template_extension, '') for root, _, __ in walk(join(to_folder))
-                                  for tf in glob.glob(join(root, '*.%s' % template_extension))}
+        # Scripts must stay executable even when the package was installed without file modes (e.g. from a zip).
+        for root, _, files in os.walk(to_folder):
+            for name in files:
+                if name in EXECUTABLE_FILES:
+                    path = os.path.join(root, name)
+                    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
-        # Dicionário de arquivos python e seus respectivos códigos.
-        genfiles_and_codes = dict()
-
-        # Faz a renderização dos templates.
-        logger.info(u'Iniciando renderiação dos templates.')
-        for template_file, python_file in templates_and_genfiles.items():
-            # Gera o código a partir do template e adiciona ao dicionário de arquivos python e códigos.
-            code = Template(template_file).render(self.project)
-            genfiles_and_codes[python_file] = code
-
-            # Escreve o código num arquivo.
-            with open(python_file, 'w') as pf:
-                pf.write(code.encode('utf-8'))
-
-            # Exlui o arquivo do template na pasta de destino.
-            remove(template_file)
-        logger.info(u'Templates renderizados com sucesso.')
-
+        with open(os.path.join(to_folder, MARKER_FILE), 'w', encoding='utf-8') as stream:
+            stream.write('# Generated by uml2fmw. This folder is deleted when the code is generated again.\n'
+                         'framework: %s\nfrontend: %s\nmodel: %s\n'
+                         % (self.framework, self.frontend or 'none', os.path.abspath(self.model_file)))
         return genfiles_and_codes
 
 
+def _move_contents(source, destination):
+    os.makedirs(destination, exist_ok=True)
+    for name in os.listdir(source):
+        shutil.move(os.path.join(source, name), os.path.join(destination, name))
+    os.rmdir(source)
+
+
+def jinja_environment():
+    """Jinja2 environment for code generation.
+
+    The delimiters don't clash with Python, TypeScript/JSX or HTML: ``[[ expression ]]``,
+    ``[% statement %]`` and ``[# comment #]``. Undefined variables are errors.
+    """
+    import jinja2
+    return jinja2.Environment(
+        block_start_string='[%', block_end_string='%]',
+        variable_start_string='[[', variable_end_string=']]',
+        comment_start_string='[#', comment_end_string='#]',
+        trim_blocks=True, lstrip_blocks=True, keep_trailing_newline=True,
+        undefined=jinja2.StrictUndefined, autoescape=False)
+
+
 class Template(object):
-    """Classe que representa um template."""
-    def __init__(self, template):
+    """A scaffold template, rendered with Chameleon (``*.u2p``) or Jinja2 (``*.j2``)."""
+
+    def __init__(self, template, engine='chameleon'):
         self.__template = template
+        self.engine = engine
 
-    def render(self, project):
-        """Gera a aplicação a partir do arquivo XML exportado de um modelo UML."""
-        # Instancia o logger.
-        logger = logging.getLogger('render')
-        logger.info(u'Renderizando "%s"' % short_dir(self.__template, basepath))
+    def render(self, **context):
+        """Render the template with the given variables (``project`` and the framework helpers)."""
+        logger.debug('Rendering "%s"', short_dir(self.__template, SCAFFOLDS_DIR))
+        with open(self.__template, encoding='utf-8') as stream:
+            source = stream.read()
+        if self.engine == 'jinja2':
+            return jinja_environment().from_string(source).render(**context)
+        return PageTemplate(source)(**context)
 
-        with open(self.__template) as tf:
-            template_code = tf.read()
-        template = PageTemplate(template_code)
-        rendered = template(project=project)
-        return rendered
+
+def tidy_python(code):
+    """Remove trailing whitespace and runs of more than two blank lines left by the templates."""
+    lines = [line.rstrip() for line in code.splitlines()]
+    text = '\n'.join(lines).strip('\n') + '\n'
+    return re.sub(r'\n{4,}', '\n\n\n', text)
+
+
+def tidy_code(path, code):
+    """Clean the whitespace of generated source files."""
+    if path.endswith('.py'):
+        return tidy_python(code)
+    if path.endswith(('.ts', '.tsx', '.css', '.json')):
+        lines = [line.rstrip() for line in code.splitlines()]
+        return re.sub(r'\n{3,}', '\n\n', '\n'.join(lines).strip('\n')) + '\n'
+    return code

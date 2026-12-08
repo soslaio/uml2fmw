@@ -1,0 +1,69 @@
+"""[[ project.name ]] API (FastAPI), generated from the UML model by uml2fmw.
+
+Run with: uvicorn app.main:app --reload
+"""
+
+from fastapi import APIRouter, FastAPI
+[% if frontend %]
+from fastapi import HTTPException
+[% endif %]
+from fastapi.middleware.cors import CORSMiddleware
+[% if frontend %]
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+[% endif %]
+
+from . import config
+from .routers import ROUTERS
+from .security.headers import SecurityHeadersMiddleware
+from .security.routes import router as security_router
+
+app = FastAPI(
+    title=[[ '%r' % project.name ]],
+[% if project.documentation %]
+    description=[[ '%r' % project.documentation ]],
+[% endif %]
+    version='0.1.0',
+    # Interactive documentation: disabled in production unless API_DOCS=true.
+    docs_url='/docs' if config.API_DOCS else None,
+    redoc_url=None,
+    openapi_url='/openapi.json' if config.API_DOCS else None,
+)
+app.add_middleware(SecurityHeadersMiddleware)
+
+api = APIRouter(prefix='/api')
+
+
+@api.get('/health', tags=['Health'])
+def health():
+    return {'status': 'ok'}
+
+
+api.include_router(security_router)
+for router in ROUTERS:
+    api.include_router(router)
+app.include_router(api)
+
+if config.CORS_ORIGINS:
+    # Only the listed origins, with cookies (the session) and the CSRF header.
+    app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_credentials=True,
+                       allow_methods=['GET', 'POST', 'PATCH', 'DELETE'],
+                       allow_headers=['Content-Type', 'X-CSRF-Token'])
+[% if frontend %]
+
+# The built frontend ('npm run build' in ../frontend) is served at the root of the site;
+# unknown paths return index.html so the client-side routes work after a page reload.
+if (config.FRONTEND_DIST / 'index.html').is_file():
+    _dist = config.FRONTEND_DIST.resolve()
+    if (_dist / 'assets').is_dir():
+        app.mount('/assets', StaticFiles(directory=_dist / 'assets'), name='assets')
+
+    @app.get('/{path:path}', include_in_schema=False)
+    def frontend(path: str):
+        if path == 'api' or path.startswith('api/'):
+            raise HTTPException(status_code=404, detail='Not Found')
+        requested = (_dist / path).resolve()
+        if path and requested.is_file() and _dist in requested.parents:
+            return FileResponse(requested)
+        return FileResponse(_dist / 'index.html')
+[% endif %]

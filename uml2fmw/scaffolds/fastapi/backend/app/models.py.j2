@@ -1,0 +1,43 @@
+"""SQLAlchemy models of [[ project.name ]], generated from the UML model by uml2fmw."""
+
+[% for module in app.models_imports %]
+import [[ module ]]
+[% endfor %]
+
+import sqlalchemy as sa
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from . import database[% if app.uses_enums %], enums[% endif %]
+
+
+
+def utcnow():
+    """Current date and time (timezone aware)."""
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def enum_values(enum_class):
+    """Store enumerations by value."""
+    return [member.value for member in enum_class]
+[% for model in app.concrete_models %]
+[% for table in model.association_tables %]
+
+
+[[ table ]]
+[% endfor %]
+[% endfor %]
+[% for model in app.concrete_models %]
+
+
+class [[ model.name ]]([[ model.bases ]]):
+[% if model.docstring %]
+    [[ model.docstring ]]
+
+[% endif %]
+[% for line in model.body_lines %]
+    [[ line ]]
+[% endfor %]
+
+    def __str__(self):
+        return [[ model.str_body ]]
+[% endfor %]

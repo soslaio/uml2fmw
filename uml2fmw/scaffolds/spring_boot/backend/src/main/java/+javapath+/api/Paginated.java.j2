@@ -1,0 +1,8 @@
+package [[ app.java_package ]].api;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.List;
+
+/** A page of a list. */
+public record Paginated<T>(@JsonProperty("items") List<T> items, @JsonProperty("total") long total) {
+}

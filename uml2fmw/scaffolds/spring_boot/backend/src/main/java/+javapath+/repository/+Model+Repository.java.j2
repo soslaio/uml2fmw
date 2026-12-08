@@ -1,0 +1,10 @@
+package [[ app.java_package ]].repository;
+
+import [[ app.java_package ]].domain.[[ model.java_name ]];
+[% if model.pk_java_type == 'UUID' %]
+import java.util.UUID;
+[% endif %]
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface [[ model.java_name ]]Repository extends JpaRepository<[[ model.java_name ]], [[ model.pk_java_type ]]> {
+}

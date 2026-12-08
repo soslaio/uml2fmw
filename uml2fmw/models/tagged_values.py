@@ -1,89 +1,44 @@
 # -*- coding: utf-8 -*-
-"""Classe com representações dos tagged values do modelo UML."""
+"""Tagged values of UML elements."""
 
-import logging
-from base import Base
-from gentle.base import OrderedDictBase
-from collections import OrderedDict
-logger = logging.getLogger('tagged_values')
+from ..containers import DictBase
+from .base import Base
 
 
 class TaggedValue(Base):
-    """Objeto que representa um tagged value."""
+    """A ``name = value`` pair attached to a UML element."""
 
-    def __init__(self, xml_attributes, xmlobj=None):
-        self.xml_attributes = xml_attributes
-        self.datatype = dict()
-        if 'Value' not in self.xml_attributes.keys():
-            xmldatatypes = xmlobj.iterdescendants(tag="DataType")
-            for dt in xmldatatypes:
-                self.datatype = dt.attrib
-        super(TaggedValue, self).__init__(self.xml_attributes)
+    def __init__(self, name, value='', tagv_type='', id=None):
+        super(TaggedValue, self).__init__(id=id if id is not None else name, name=name)
+        self.value = '' if value is None else value
+        # The name can't simply be 'type', as that would shadow the builtin in templates.
+        self.tagv_type = tagv_type or ''
 
-    @property
-    def tagv_type(self):
-        """Tipo de dados do tagged value.
-
-        O nome não pode ser simplesmente 'type', pois esta é uma palavra reservada."""
-        return self.xml_attributes['Type'] if 'Type' in self.xml_attributes.keys() else ''
-
-    @property
-    def value(self):
-        """Valor do tagged value."""
-        if 'Value' in self.xml_attributes.keys():
-            return self.xml_attributes['Value']
-        elif bool(self.datatype):
-            return self.datatype['Name']
-        else:
-            return ''
+    def __repr__(self):
+        return '<TaggedValue %s=%r>' % (self.name, self.value)
 
     @property
     def widget_related_name(self):
-        """Nome de um tagged value relacionado ao widget."""
-        return self.name.split(':')[1]
+        """Name of a widget-related tagged value ('widget:size' -> 'size')."""
+        return self.name.split(':', 1)[1]
 
 
-class TaggedValues(OrderedDictBase):
-    """Tagged values associados ao objeto XML."""
+class TaggedValues(DictBase):
+    """Tagged values of an element, keyed by name, in declaration order."""
 
-    def __init__(self, xmlobj=None, data=None, from_class=False):
-        if xmlobj is not None:
-            self.__tagged_values = OrderedDict()
+    key_attr = 'name'
 
-            # Se for oriundo de uma classe, tenta limitar o contexto.
-            if from_class:
-                try:
-                    xmlobj = xmlobj.TaggedValues
-                    self.__search(xmlobj)
-                except AttributeError:
-                    pass
-            else:
-                self.__search(xmlobj)
-        elif data is not None:
-            self.__tagged_values = data
-        else:
-            self.__tagged_values = OrderedDict()
-
-        # Instancia a classe superior.
-        super(TaggedValues, self).__init__(self.__tagged_values, TaggedValues)
-
-    def __search(self, xmlobj):
-        """Faz a busca dos tagged values."""
-        xmltaggedvalues = xmlobj.iterdescendants(tag="TaggedValue")
-        if xmltaggedvalues is not None:
-            for taggedv in xmltaggedvalues:
-                tv = TaggedValue(taggedv.attrib, taggedv)
-                self.__tagged_values[tv.name] = tv
+    def value(self, name, default=None):
+        """Value of tagged value ``name`` or ``default`` when absent."""
+        tagged_value = self.get(name)
+        return tagged_value.value if tagged_value is not None else default
 
     @property
     def not_widget_related(self):
-        """Tagged values não relacionados ao widget."""
-        data = OrderedDict({k: self.__tagged_values[k]
-                            for k in self.__tagged_values.keys() if k not in self.widget_related.keys()})
-        return TaggedValues(data=data)
+        """Tagged values not related to the widget (no ':' in the name)."""
+        return TaggedValues({k: v for k, v in self.items() if ':' not in k})
 
     @property
     def widget_related(self):
-        """Tagged values relacionados ao widget."""
-        data = OrderedDict({k: self.__tagged_values[k] for k in self.__tagged_values.keys() if k.find(':') != -1})
-        return TaggedValues(data=data)
+        """Tagged values related to the widget ('widget:<option>')."""
+        return TaggedValues({k: v for k, v in self.items() if ':' in k})

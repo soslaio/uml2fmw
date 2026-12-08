@@ -1,0 +1,11 @@
+"""API routers, one per model."""
+
+[% for model in app.api_models %]
+from . import [[ model.module_name ]]
+[% endfor %]
+
+ROUTERS = [
+[% for model in app.api_models %]
+    [[ model.module_name ]].router,
+[% endfor %]
+]

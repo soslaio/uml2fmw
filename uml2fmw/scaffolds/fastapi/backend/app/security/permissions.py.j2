@@ -1,0 +1,29 @@
+"""Roles and permissions of [[ project.name ]], generated from the UML model.
+
+They come from the tagged values "roles" (model), "view_roles", "create_roles", "update_roles" and
+"delete_roles" (model or classes). The 'admin' role can do everything, including managing users.
+"""
+
+ADMIN = 'admin'
+ACTIONS = ('view', 'create', 'update', 'delete')
+
+#: (name, label, description) of each role.
+ROLES = [[ app.roles_source ]]
+ROLE_NAMES = frozenset(name for name, _, _ in ROLES)
+
+#: Resource (API path) -> action -> roles allowed.
+PERMISSIONS = [[ app.permissions_source ]]
+
+
+def can(roles, resource, action):
+    """Whether a user with ``roles`` can do ``action`` on ``resource``."""
+    if ADMIN in roles:
+        return True
+    allowed = PERMISSIONS.get(resource, {}).get(action, ())
+    return any(role in allowed for role in roles)
+
+
+def allowed_actions(roles):
+    """{resource: [actions]} allowed to a user with ``roles``."""
+    return dict((resource, [action for action in ACTIONS if can(roles, resource, action)])
+                for resource in PERMISSIONS)

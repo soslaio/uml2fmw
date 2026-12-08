@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Visual Paradigm "Export > XML" structure, as read by the original uml2fmw code. -->
+<Project Author="Rogério Pereira" Name="Loja" UmlVersion="2.x" Xml_structure="simple">
+  <Models>
+    <Class Abstract="false" Id="c_cliente" Name="Cliente" Visibility="public">
+      <Stereotypes>
+        <Stereotype Idref="st_view" Name="view_class"/>
+      </Stereotypes>
+      <TaggedValues>
+        <TaggedValueContainer Id="tvc_cliente" Name="">
+          <ModelChildren>
+            <TaggedValue Id="tv_c1" Name="tablename" Type="Text" Value="clientes"/>
+            <TaggedValue Id="tv_c2" Name="title" Type="Text" Value="Clientes"/>
+          </ModelChildren>
+        </TaggedValueContainer>
+      </TaggedValues>
+      <ModelChildren>
+        <Attribute Id="a_cliente_id" Name="id" Type="Integer" Visibility="private">
+          <TaggedValues>
+            <TaggedValueContainer Id="tvc_a1">
+              <ModelChildren>
+                <TaggedValue Id="tv_a1" Name="primary_key" Type="Boolean" Value="True"/>
+              </ModelChildren>
+            </TaggedValueContainer>
+          </TaggedValues>
+        </Attribute>
+        <Attribute Id="a_cliente_nome" Name="nome" Type="String(100)" Visibility="private">
+          <TaggedValues>
+            <TaggedValueContainer Id="tvc_a2">
+              <ModelChildren>
+                <TaggedValue Id="tv_a2" Name="title" Type="Text" Value="Nome"/>
+                <TaggedValue Id="tv_a3" Name="description" Type="Text" Value="Nome completo"/>
+                <TaggedValue Id="tv_a4" Name="widget" Type="ModelElement">
+                  <Value><DataType Idref="dt_w" Name="TextInputWidget"/></Value>
+                </TaggedValue>
+                <TaggedValue Id="tv_a5" Name="widget:size" Type="Integer" Value="40"/>
+              </ModelChildren>
+            </TaggedValueContainer>
+          </TaggedValues>
+        </Attribute>
+        <Attribute Id="a_cliente_ativo" Name="ativo" Type="Boolean" Visibility="private">
+          <TaggedValues>
+            <TaggedValueContainer Id="tvc_a3">
+              <ModelChildren>
+                <TaggedValue Id="tv_a6" Name="nullable" Type="Boolean" Value="True"/>
+              </ModelChildren>
+            </TaggedValueContainer>
+          </TaggedValues>
+        </Attribute>
+        <!-- Reference to an attribute (no Name): must be ignored. -->
+        <Attribute Idref="a_cliente_id"/>
+      </ModelChildren>
+    </Class>
+    <Class Abstract="false" Id="c_pf" Name="PessoaFisica" Visibility="public">
+      <ModelChildren>
+        <Attribute Id="a_pf_cpf" Name="cpf" Type="String(11)" Visibility="private"/>
+      </ModelChildren>
+    </Class>
+    <Class Abstract="false" Id="c_pedido" Name="Pedido" Visibility="public">
+      <Stereotypes>
+        <Stereotype Idref="st_view" Name="view_class"/>
+      </Stereotypes>
+      <ModelChildren>
+        <Attribute Id="a_pedido_id" Name="id" Type="Integer" Visibility="private">
+          <TaggedValues>
+            <TaggedValueContainer Id="tvc_a7">
+              <ModelChildren>
+                <TaggedValue Id="tv_a7" Name="primary_key" Type="Boolean" Value="True"/>
+              </ModelChildren>
+            </TaggedValueContainer>
+          </TaggedValues>
+        </Attribute>
+        <Attribute Id="a_pedido_data" Name="data" Type="DateTime" Visibility="private"/>
+        <Attribute Id="a_pedido_total" Name="total" Type="Numeric(10, 2)" Visibility="private"/>
+      </ModelChildren>
+    </Class>
+    <ModelRelationshipContainer Id="mrc_root" Name="relationships">
+      <ModelChildren>
+        <ModelRelationshipContainer Id="mrc_gen" Name="Generalization">
+          <ModelChildren>
+            <Generalization From="c_cliente" Id="g_cliente_pf" To="c_pf"/>
+          </ModelChildren>
+        </ModelRelationshipContainer>
+        <ModelRelationshipContainer Id="mrc_assoc" Name="Association">
+          <ModelChildren>
+            <Association EndRelationshipFromMetaModelElement="c_pedido" EndRelationshipToMetaModelElement="c_cliente" Id="as_pedido_cliente" Name="cliente">
+              <TaggedValues>
+                <TaggedValueContainer Id="tvc_as1">
+                  <ModelChildren>
+                    <TaggedValue Id="tv_as1" Name="title" Type="Text" Value="Cliente"/>
+                  </ModelChildren>
+                </TaggedValueContainer>
+              </TaggedValues>
+            </Association>
+            <!-- Reference (no Id): must be ignored. -->
+            <Association Idref="as_pedido_cliente"/>
+          </ModelChildren>
+        </ModelRelationshipContainer>
+      </ModelChildren>
+    </ModelRelationshipContainer>
+  </Models>
+</Project>

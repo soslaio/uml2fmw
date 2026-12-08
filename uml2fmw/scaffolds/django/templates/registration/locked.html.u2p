@@ -1,0 +1,10 @@
+{% extends '${app.label}/base.html' %}
+
+{% block title %}Account locked | {{ block.super }}{% endblock %}
+
+{% block content %}
+<div class="login">
+  <h1>Account locked</h1>
+  <p class="message error">Too many failed sign-in attempts. Try again in 15 minutes, or ask an administrator.</p>
+</div>
+{% endblock %}
