@@ -6,11 +6,19 @@ the versions follow `Semantic Versioning <https://semver.org/>`_ (before 1.0, a 
 version).
 
 New entries go under *Unreleased*, grouped by Added, Changed, Deprecated, Removed, Fixed and Security, and written
-for users. A release renames *Unreleased* to ``X.Y.Z (YYYY-MM-DD)`` and pushes the tag ``vX.Y.Z``
+for users. ``python tools/release.py X.Y.Z`` prepares a release: it renames *Unreleased* to
+``X.Y.Z (YYYY-MM-DD)``, commits it and creates the tag ``vX.Y.Z``, and pushing that tag publishes it
 (see ``docs/releasing.md``).
 
 Unreleased
 ----------
+
+Added
+~~~~~
+- ``tools/release.py X.Y.Z`` prepares a release: it checks the repository and the changelog, dates the *Unreleased*
+  section, commits ``CHANGES.rst`` and creates the annotated tag, and prints the ``git push`` command to publish it
+  without pushing anything. ``--dry-run`` shows the plan first. Pre-releases are still prepared by hand
+  (``docs/releasing.md``).
 
 0.7.0 (2026-12-10)
 ------------------

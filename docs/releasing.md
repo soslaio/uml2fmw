@@ -34,25 +34,60 @@ Entries are written for users (what changed for them and what they must do), not
 
 ## Making a release
 
-1. Make sure `main` is green in the [Tests](../.github/workflows/tests.yml) workflow.
-2. In `CHANGES.rst`, rename `Unreleased` to the new version and the date, and start a new empty `Unreleased`
+1. Make sure `main` is green in the [Tests](../.github/workflows/tests.yml) workflow, that the *Unreleased*
+   section of `CHANGES.rst` says what changed, and run `git fetch` (the script never uses the network, so it only
+   knows the last fetched state of the remote).
+2. See what the script would do, then let it do it:
+
+   ```bash
+   python tools/release.py 0.8.0 --dry-run     # checks everything, shows the notes, changes nothing
+   python tools/release.py 0.8.0               # dates the section, commits CHANGES.rst and creates the tag v0.8.0
+   ```
+
+   It refuses, before changing anything, a version that is not a final `X.Y.Z` greater than the latest release,
+   an existing tag, uncommitted changes in tracked files, a detached HEAD or a branch other than `main` (give
+   another one with `--branch`), a branch behind its upstream, and an *Unreleased* section without entries or
+   with an empty group. `--date YYYY-MM-DD` sets another date than today's. Review the result with `git show`.
+3. Publish it with the command the script printed, which starts the release workflow below (the script never
+   pushes):
+
+   ```bash
+   git push origin main v0.8.0
+   ```
+
+### What the script does
+
+The same steps by hand, which is also how to prepare a **pre-release** (`v0.8.0rc1`), which the script does not
+do: dating *Unreleased* for a candidate would leave nothing for the final release.
+
+1. In `CHANGES.rst`, rename `Unreleased` to the new version and the date, and start a new empty `Unreleased`
    section above it:
 
    ```rst
    Unreleased
    ----------
 
-   0.7.0 (2027-01-15)
+   0.8.0 (2027-01-15)
    ------------------
    ```
 
-   Check the notes with `python tools/release_notes.py 0.7.0`.
-3. Commit (`chore: release 0.7.0`), then tag that commit and push both:
+   Check the notes with `python tools/release_notes.py 0.8.0`.
+2. Commit (`chore: release 0.8.0`) and tag that commit:
 
    ```bash
-   git tag -a v0.7.0 -m "uml2fmw 0.7.0"
-   git push origin main v0.7.0
+   git commit -am "chore: release 0.8.0"
+   git tag -a v0.8.0 -m "uml2fmw 0.8.0"
    ```
+
+### Undoing a release that was not pushed
+
+Nothing has left your machine until the push, so a prepared release can be discarded:
+
+```bash
+git tag -d v0.8.0
+git reset --soft HEAD~1
+git restore --staged --worktree CHANGES.rst
+```
 
 The [Release](../.github/workflows/release.yml) workflow then:
 

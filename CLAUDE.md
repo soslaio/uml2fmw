@@ -27,6 +27,7 @@ pytest tests/targets/django/test_django_mapping.py -k name   # single file / sin
 python tools/build_examples.py              # rebuild examples/ and examples/README.md
 python tools/build_examples.py --check      # what test_examples_are_up_to_date runs
 python tools/release_notes.py 0.7.0         # notes of a release from CHANGES.rst (fails if undated)
+python tools/release.py 0.8.0 --dry-run     # check and show a release; without --dry-run it commits and tags (no push)
 
 uml2fmw examples/library.uml --framework django       # -> generated/library/
 uml2fmw examples/library.md --diagram Catalog -f django  # Markdown model with Mermaid diagrams
@@ -37,8 +38,8 @@ uml2fmw MODEL -f django --compile -v                  # syntax-check generated P
 
 Lint: flake8 with `max-line-length = 120` (configured in `setup.cfg`; the `scaffold` folders under `uml2fmw/targets` are excluded).
 
-The tests mirror the code: `tests/core/` (readers, mapping, generator, CLI, release notes, registry and isolation of
-the targets) and one folder per target, `tests/targets/<name>/` (mapping, layout and the `*_examples.py` slow
+The tests mirror the code: `tests/core/` (readers, mapping, generator, CLI, release notes and release script, registry and
+isolation of the targets) and one folder per target, `tests/targets/<name>/` (mapping, layout and the `*_examples.py` slow
 tests). `tests/support.py` has the helpers they share and `tests/conftest.py` their fixtures. Slow tests (marker
 `slow`) run generated projects in subprocesses and skip automatically when a tool is missing (Django, FastAPI,
 Pyramid, npm, java, PostgreSQL). npm packages are cached in `~/.cache/uml2fmw-tests`. `tests/targets/react/e2e/`
@@ -113,7 +114,11 @@ The pipeline is: **model file → reader → `models.Project` → framework cont
 - After changing the example models or their builder, run `python tools/build_examples.py` so the
   `test_examples_are_up_to_date` check passes. `examples/library.uml` is hand-maintained.
 - Record user-visible changes in `CHANGES.rst`, under *Unreleased*, grouped by Added/Changed/Deprecated/Removed/
-  Fixed/Security (Keep a Changelog).
+  Fixed/Security (Keep a Changelog). **Claude Code: every user-visible change you make (a feature, an option, a
+  changed or fixed behaviour, a removal, a security fix) gets an entry there, in the same change and written for
+  users, not as a copy of what you did; changes that users cannot notice (tests, refactors, internal docs) do not.**
+  Never rename *Unreleased* to a version, create a tag or push: that is `python tools/release.py X.Y.Z` run by the
+  maintainer (see `docs/releasing.md`).
 - Packaging is `pyproject.toml`; the version comes from the git tag `vX.Y.Z` (setuptools-scm), so never write a
   version in the code. Releases: `docs/releasing.md` and `.github/workflows/release.yml`.
 - `generated/` is the default output directory and is not part of the source tree.
