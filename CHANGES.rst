@@ -1,5 +1,18 @@
 # coding=utf-8
 
+0.6.0
+-----
+- **Breaking:** the generator now requires Python 3.12 or newer (it was 3.8). It is tested on 3.12, 3.13, 3.14 and
+  3.15; pip refuses to install it on older interpreters. The generated applications are not affected.
+- Minimum versions for the required dependencies: chameleon 4.6, Jinja2 3.1, lxml 5.0 and PyYAML 6.0.2.
+- The ``testing`` extra installs Django 4.2 to 5.x, the same range the Django scaffold generates; the ``postgres``
+  extra installs ``pgserver`` only on Python 3.12 (it has no wheels for newer versions).
+- Tests: the PostgreSQL tests use the server in ``UML2FMW_TEST_POSTGRES_URL`` (PostgreSQL 13 or newer) on any
+  Python version, and fall back to ``pgserver`` when it is installed. The embedded server no longer fails on macOS
+  because of the Unix socket path length.
+- Continuous integration for the generator (``.github/workflows/tests.yml``): flake8 and the unit tests on every
+  supported Python version, and the full suite, with PostgreSQL, on 3.12.
+
 0.5.0
 -----
 - Security in every generated application: sign-in, role-based access control,

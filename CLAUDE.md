@@ -9,13 +9,15 @@ complete web application skeleton for Django, FastAPI (+ React), Spring Boot (+ 
 generated app includes sign-in, role-based access control (roles and permissions come from UML tagged values), an
 audit log, tests, a Dockerfile, docker-compose and a GitHub Actions workflow.
 
-The generator itself is Python 3.8+ (dependencies: chameleon, Jinja2, lxml, PyYAML). The *generated* applications
-target Python 3.10+, Java 21 and Node.js 20.19+.
+The generator itself is Python 3.12+, tested on 3.12 to 3.15 (dependencies: chameleon, Jinja2, lxml, PyYAML). The
+*generated* applications target Python 3.10+, Java 21 and Node.js 20.19+.
 
 ## Commands
 
 ```bash
 pip install -e ".[testing]"                 # dev install (add ,pyramid,postgres for those tests)
+UML2FMW_TEST_POSTGRES_URL=postgresql://postgres:secret@localhost:5432/postgres \
+  pytest tests/test_examples.py -k postgresql   # PostgreSQL tests on an existing server (see below)
 pytest -m "not slow"                        # fast unit tests: readers, mapping, generator
 pytest                                      # also generates and runs an app per example and framework
 pytest tests/test_django_mapping.py -k name # single file / single test
@@ -31,9 +33,17 @@ uml2fmw MODEL -f django --compile -v                  # syntax-check generated P
 Lint: flake8 with `max-line-length = 120` (configured in `setup.cfg`; `uml2fmw/scaffolds` is excluded).
 
 Slow tests (`tests/test_examples.py`, marker `slow`) run generated projects in subprocesses and skip automatically
-when a tool is missing (Django, FastAPI, Pyramid, npm, java, pgserver). npm packages are cached in
+when a tool is missing (Django, FastAPI, Pyramid, npm, java, PostgreSQL). npm packages are cached in
 `~/.cache/uml2fmw-tests`. `tests/frontend_e2e/` holds Vitest end-to-end tests of the React UI that run against a
 live FastAPI or Spring Boot backend started by `test_react_end_to_end`.
+
+The PostgreSQL tests use the server in `UML2FMW_TEST_POSTGRES_URL` (PostgreSQL 13+; its user must be able to create
+databases; the `uml2fmw_test_*` databases on it are dropped and created again on every run). Without the variable
+they start an embedded server from the `pgserver` package (only installable on Python 3.12: it has no wheels for
+3.13+); without either they are skipped.
+
+CI (`.github/workflows/tests.yml`): flake8 and the fast tests on Python 3.12, 3.13, 3.14 and 3.15; the full suite
+(with a PostgreSQL service container) on 3.12 only.
 
 ## Architecture
 

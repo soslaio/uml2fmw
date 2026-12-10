@@ -8,8 +8,11 @@ For each file in ``examples/``:
 * React: TypeScript check and production build (needs Node.js/npm);
 * Spring Boot: the generated tests (API and security), with H2;
 * Pyramid: the generated tests;
-* PostgreSQL: the Django, FastAPI and Spring tests again, against a real PostgreSQL server (started
-  from the ``pgserver`` package when it is installed).
+* PostgreSQL: the Django, FastAPI and Spring tests again, against a real PostgreSQL server (13 or newer): the
+  one in ``UML2FMW_TEST_POSTGRES_URL`` (e.g. ``postgresql://postgres:secret@localhost:5432/postgres``; its user
+  must be able to create databases, and the ``uml2fmw_test_*`` databases on it are dropped and created again),
+  else a temporary one started from the ``pgserver`` package (Python 3.12 only) when it is installed. With
+  neither, these tests are skipped.
 
 These tests run the generated projects in subprocesses and are marked ``slow``
 (skip them with ``pytest -m "not slow"``). Missing frameworks or tools skip the
@@ -27,6 +30,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import pytest
@@ -46,6 +50,8 @@ HAS_PYRAMID = all(importlib.util.find_spec(m) for m in ('pyramid', 'sqlalchemy',
 HAS_NPM = shutil.which('npm') is not None
 HAS_JAVA = shutil.which('java') is not None
 HAS_PGSERVER = importlib.util.find_spec('pgserver') is not None
+POSTGRES_URL_VARIABLE = 'UML2FMW_TEST_POSTGRES_URL'
+POSTGRES_TEST_DATABASE_PREFIX = 'uml2fmw_test_'
 E2E_PACKAGES = ['vitest@^5', 'jsdom@^29', '@testing-library/react@^16', '@testing-library/dom@^10',
                 '@testing-library/user-event@^14']
 
@@ -266,26 +272,89 @@ def test_spring(tmp_path, example):
 
 
 # -------------------------------------------------------------- PostgreSQL
-@pytest.fixture(scope='session')
-def postgres(tmp_path_factory):
-    """A PostgreSQL server for the tests; returns a function creating a new database (name -> URL)."""
-    if not HAS_PGSERVER:
-        pytest.skip('pgserver is not installed (pip install pgserver)')
+class PostgresDatabase:
+    """Where a test database lives; renders the connection settings each generated framework expects."""
+
+    def __init__(self, host, port, user, password, name):
+        self.host, self.port, self.user, self.password, self.name = host, port, user, password, name
+
+    @property
+    def url(self):
+        """URL for Django (DATABASE_URL) and FastAPI (DATABASE_URL, TEST_DATABASE_URL)."""
+        credentials = urllib.parse.quote(self.user, safe='')
+        if self.password:
+            credentials += ':' + urllib.parse.quote(self.password, safe='')
+        return 'postgres://%s@%s:%d/%s' % (credentials, self.host, self.port, self.name)
+
+    @property
+    def spring_env(self):
+        """Environment variables read by the generated Spring Boot tests."""
+        return {'TEST_DATABASE_URL': 'jdbc:postgresql://%s:%d/%s' % (self.host, self.port, self.name),
+                'TEST_DATABASE_USERNAME': self.user, 'TEST_DATABASE_PASSWORD': self.password}
+
+
+def _embedded_postgres(tmp_path_factory):
+    """Starts a temporary server from the pgserver binaries; returns (create, stop)."""
     import pgserver
     binaries = os.path.join(os.path.dirname(pgserver.__file__), 'pginstall', 'bin')
     data = str(tmp_path_factory.mktemp('postgres'))
-    port = _free_port()
+    host, port = '127.0.0.1', _free_port()
     run([os.path.join(binaries, 'initdb'), '-D', data, '-U', 'postgres', '--auth=trust', '-E', 'UTF8'], cwd=data)
+    # TCP only: a Unix socket in the temporary folder can exceed the socket path limit (103 bytes on macOS).
     run([os.path.join(binaries, 'pg_ctl'), '-D', data, '-w', '-l', os.path.join(data, 'log'), '-o',
-         '-p %d -k %s -c listen_addresses=127.0.0.1' % (port, data), 'start'], cwd=data)
+         "-p %d -k '' -c listen_addresses=%s" % (port, host), 'start'], cwd=data)
 
     def create(name):
-        run([os.path.join(binaries, 'createdb'), '-h', '127.0.0.1', '-p', str(port), '-U', 'postgres', name],
-            cwd=data)
-        return '127.0.0.1:%d/%s' % (port, name)
+        run([os.path.join(binaries, 'createdb'), '-h', host, '-p', str(port), '-U', 'postgres', name], cwd=data)
+        return PostgresDatabase(host, port, 'postgres', '', name)
 
-    yield create
-    run([os.path.join(binaries, 'pg_ctl'), '-D', data, '-m', 'fast', 'stop'], cwd=data)
+    def stop():
+        run([os.path.join(binaries, 'pg_ctl'), '-D', data, '-m', 'fast', 'stop'], cwd=data)
+
+    return create, stop
+
+
+def _external_postgres(url):
+    """Uses an existing server (UML2FMW_TEST_POSTGRES_URL); returns the function creating the test databases.
+
+    Every database is named ``uml2fmw_test_<name>`` and is dropped and created again, so a run never depends
+    on what an earlier one left, and never touches databases that are not the tests' own.
+    """
+    import psycopg
+    from psycopg import sql
+    parts = urllib.parse.urlsplit(url)
+    host, port = parts.hostname or 'localhost', parts.port or 5432
+    user, password = urllib.parse.unquote(parts.username or 'postgres'), urllib.parse.unquote(parts.password or '')
+    maintenance = parts.path.lstrip('/') or 'postgres'
+
+    def create(name):
+        database = POSTGRES_TEST_DATABASE_PREFIX + name
+        with psycopg.connect(host=host, port=port, user=user, password=password, dbname=maintenance,
+                             autocommit=True) as connection:
+            connection.execute(sql.SQL('DROP DATABASE IF EXISTS {} WITH (FORCE)').format(sql.Identifier(database)))
+            connection.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(database)))
+        return PostgresDatabase(host, port, user, password, database)
+
+    return create
+
+
+@pytest.fixture(scope='session')
+def postgres(tmp_path_factory):
+    """A PostgreSQL server for the tests; returns a function creating a new database (name -> PostgresDatabase).
+
+    The server is the one in ``UML2FMW_TEST_POSTGRES_URL`` when that is set, else a temporary one started from
+    the ``pgserver`` package (Python 3.12 only: it has no wheels for newer versions), else the tests are skipped.
+    """
+    url = os.environ.get(POSTGRES_URL_VARIABLE)
+    if url:
+        yield _external_postgres(url)
+    elif HAS_PGSERVER:
+        create, stop = _embedded_postgres(tmp_path_factory)
+        yield create
+        stop()
+    else:
+        pytest.skip('no PostgreSQL server: set %s to the URL of one (e.g. postgresql://postgres:secret@localhost/'
+                    'postgres), or install pgserver (pip install pgserver, Python 3.12 only)' % POSTGRES_URL_VARIABLE)
 
 
 def _database_name(framework, example):
@@ -296,10 +365,10 @@ def _database_name(framework, example):
 @pytest.mark.skipif(not HAS_DJANGO, reason='Django is not installed')
 @pytest.mark.parametrize('example', EXAMPLES)
 def test_django_postgresql(tmp_path, example, postgres):
-    address = postgres(_database_name('django', example))
+    database = postgres(_database_name('django', example))
     generator = generate(example, 'django', tmp_path)
     project = generator.destination
-    env = {'DATABASE_URL': 'postgres://postgres@' + address}
+    env = {'DATABASE_URL': database.url}
     run([sys.executable, 'manage.py', 'makemigrations', generator.project.package], cwd=project, env=env)
     run([sys.executable, 'manage.py', 'migrate', '--noinput'], cwd=project, env=env)
     assert 'OK' in run([sys.executable, 'manage.py', 'test', '--noinput'], cwd=project, env=env)
@@ -309,10 +378,10 @@ def test_django_postgresql(tmp_path, example, postgres):
 @pytest.mark.skipif(not HAS_FASTAPI, reason='FastAPI/SQLAlchemy/Alembic are not installed')
 @pytest.mark.parametrize('example', EXAMPLES)
 def test_fastapi_postgresql(tmp_path, example, postgres):
-    address = postgres(_database_name('fastapi', example))
+    database = postgres(_database_name('fastapi', example))
     generator = generate(example, 'fastapi', tmp_path, frontend='none')
     backend = os.path.join(generator.destination, 'backend')
-    url = 'postgres://postgres@' + address
+    url = database.url
     output = run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider'], cwd=backend,
                  env={'TEST_DATABASE_URL': url})
     assert ' passed' in output and 'failed' not in output
@@ -330,7 +399,6 @@ def test_fastapi_postgresql(tmp_path, example, postgres):
 @pytest.mark.skipif(not HAS_JAVA, reason='Java is not installed')
 @pytest.mark.parametrize('example', EXAMPLES)
 def test_spring_postgresql(tmp_path, example, postgres):
-    address = postgres(_database_name('spring', example))
+    database = postgres(_database_name('spring', example))
     generator = generate(example, 'spring', tmp_path, frontend='none')
-    run_spring_tests(os.path.join(generator.destination, 'backend'),
-                     env={'TEST_DATABASE_URL': 'jdbc:postgresql://' + address, 'TEST_DATABASE_USERNAME': 'postgres'})
+    run_spring_tests(os.path.join(generator.destination, 'backend'), env=database.spring_env)
