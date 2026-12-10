@@ -4,7 +4,8 @@ This file gives Claude Code guidance for working in this repository.
 
 ## What this project is
 
-`uml2fmw` is a code generator: it reads a UML class model (XMI 2.x or a Visual Paradigm XML export) and generates a
+`uml2fmw` is a code generator: it reads a UML class model (XMI 2.x, a Visual Paradigm XML export or a Markdown file with a Mermaid class
+diagram) and generates a
 complete web application skeleton for Django, FastAPI (+ React), Spring Boot (+ React) or Pyramid (legacy). Every
 generated app includes sign-in, role-based access control (roles and permissions come from UML tagged values), an
 audit log, tests, a Dockerfile, docker-compose and a GitHub Actions workflow.
@@ -28,6 +29,7 @@ python tools/build_examples.py --check      # what test_examples_are_up_to_date 
 python tools/release_notes.py 0.7.0         # notes of a release from CHANGES.rst (fails if undated)
 
 uml2fmw examples/library.uml --framework django       # -> generated/library/
+uml2fmw examples/library.md --diagram Catalog -f django  # Markdown model with Mermaid diagrams
 uml2fmw examples/library.uml --framework fastapi      # backend/ + frontend/ (React)
 uml2fmw examples/library.uml --framework spring --frontend none --java-package com.acme.lib
 uml2fmw MODEL -f django --compile -v                  # syntax-check generated Python, debug logging
@@ -55,9 +57,13 @@ CI (`.github/workflows/tests.yml`): flake8 and the fast tests on Python 3.12, 3.
 
 The pipeline is: **model file → reader → `models.Project` → framework context builder → scaffold rendering**.
 
-1. **Readers** (`uml2fmw/readers/`): `load_project()` parses XML safely (no entity resolution, no network) and
-   detects the format from the content, not the extension. `xmi.py` handles XMI 2.x from Papyrus, Enterprise
-   Architect, MagicDraw, StarUML, etc.; `visual_paradigm.py` handles the VP XML export.
+1. **Readers** (`uml2fmw/readers/`): `load_project()` detects the format from the content, not the extension (a
+   fenced `mermaid` block means Markdown, a leading `<` XML), and parses XML safely (no entity resolution, no
+   network). `xmi.py` handles XMI 2.x from Papyrus, Enterprise Architect, MagicDraw, StarUML, etc.;
+   `visual_paradigm.py` handles the VP XML export; `mermaid.py` reads the `classDiagram` blocks of a Markdown file
+   with its own line-based parser for the subset of the syntax that describes a model (anything else that would
+   change the model is an error with the line) plus an optional `yaml uml2fmw` block after each diagram for what
+   Mermaid cannot express (tagged values, roles...). `--diagram` chooses among several diagrams.
 2. **Model** (`uml2fmw/models/`): format-independent UML objects (classes, attributes, associations,
    generalizations, enumerations, stereotypes, tagged values). Collections use `containers.py` (`ListBase`,
    `DictBase`...): iterating yields items, and they support `filter(attr[, value])` / `find(attr, value)`, which

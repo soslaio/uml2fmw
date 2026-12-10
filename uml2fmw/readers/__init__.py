@@ -4,13 +4,20 @@
 The format is detected from the content of the file, not from its extension:
 
 * XMI 2.x (``.xmi``, ``.uml``, ``.xml``) -- see :mod:`uml2fmw.readers.xmi`;
-* Visual Paradigm XML export -- see :mod:`uml2fmw.readers.visual_paradigm`.
+* Visual Paradigm XML export -- see :mod:`uml2fmw.readers.visual_paradigm`;
+* Markdown files with Mermaid class diagrams (``.md``) -- see :mod:`uml2fmw.readers.mermaid`.
 """
+
+import os
 
 from lxml import etree
 
-from . import visual_paradigm, xmi
+from . import mermaid, visual_paradigm, xmi
+from .mermaid import MermaidError
 from .xmi import UnsupportedXmiError
+
+
+FORMAT_NAMES = {'xmi': 'XMI 2.x', 'visual_paradigm': 'Visual Paradigm XML'}
 
 
 class UnsupportedFormatError(ValueError):
@@ -35,11 +42,40 @@ def detect_format(root):
         'XML export.' % xmi.local_name(root.tag))
 
 
-def load_project(path):
-    """Read the UML model in ``path`` and return a :class:`~uml2fmw.models.Project`."""
+def is_markdown(data):
+    """Whether the bytes of a model file are a Markdown document rather than XML.
+
+    A file with a fenced ``mermaid`` block is Markdown even if it starts with HTML; otherwise, only a file that
+    does not start with ``<`` is (it then fails with the list of supported formats).
+    """
+    if mermaid.has_mermaid_fence(data):
+        return True
+    return not data.lstrip(b'\xef\xbb\xbf \t\r\n').startswith(b'<')
+
+
+def load_project(path, diagram=None):
+    """Read the UML model in ``path`` and return a :class:`~uml2fmw.models.Project`.
+
+    ``diagram`` chooses the class diagram (position or title) of a Markdown file that has more than one; it is an
+    error for the other formats.
+    """
+    with open(path, 'rb') as stream:
+        data = stream.read()
+    if is_markdown(data):
+        try:
+            text = data.decode('utf-8-sig')
+        except UnicodeDecodeError as error:
+            raise UnsupportedFormatError('"%s" is not a UTF-8 text file: %s' % (os.path.basename(path), error))
+        return mermaid.read(text, path, diagram)
     root = parse_xml(path)
-    reader = {'xmi': xmi, 'visual_paradigm': visual_paradigm}[detect_format(root)]
+    name = detect_format(root)
+    if diagram not in (None, ''):
+        raise UnsupportedFormatError(
+            'The --diagram option only applies to Markdown files with Mermaid class diagrams, but "%s" was read as '
+            '%s.' % (os.path.basename(path), FORMAT_NAMES[name]))
+    reader = {'xmi': xmi, 'visual_paradigm': visual_paradigm}[name]
     return reader.read(root, path)
 
 
-__all__ = ['UnsupportedFormatError', 'UnsupportedXmiError', 'detect_format', 'load_project', 'parse_xml']
+__all__ = ['MermaidError', 'UnsupportedFormatError', 'UnsupportedXmiError', 'detect_format', 'is_markdown',
+           'load_project', 'parse_xml']

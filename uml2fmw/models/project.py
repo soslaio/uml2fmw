@@ -40,10 +40,13 @@ class Project(Base):
         self._link()
 
     @classmethod
-    def from_file(cls, path):
-        """Read a project from an XMI file or a Visual Paradigm XML export."""
+    def from_file(cls, path, diagram=None):
+        """Read a project from an XMI file, a Visual Paradigm XML export or a Markdown file with Mermaid diagrams.
+
+        ``diagram`` chooses the class diagram of a Markdown file with several (position or title).
+        """
         from ..readers import load_project
-        return load_project(path)
+        return load_project(path, diagram=diagram)
 
     # Backwards compatible name.
     from_xml = from_file

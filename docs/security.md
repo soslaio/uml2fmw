@@ -55,6 +55,7 @@ Class tags are set like any other tag (see [mapping.md](mapping.md#classes) and 
 | Eclipse Papyrus (and other XMI tools with profiles) | Add a stereotype extending `Package` (or `Model`) to your profile, with `roles`, `view_roles`... as attributes, and apply it to the model. Any stereotype name works |
 | Enterprise Architect | Tagged values of the package that contains the model (the package exported as XMI) |
 | Visual Paradigm XML | Not supported: use the class tags (with the default roles) or an XMI export |
+| Markdown with Mermaid | `roles`, `view_roles`... in the `yaml uml2fmw` block after the diagram (see [usage.md](usage.md#markdown-with-mermaid-class-diagrams)); the class tags go under `classes` |
 
 ## What is generated
 

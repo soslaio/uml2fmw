@@ -46,8 +46,9 @@ class Generator(object):
     """Generates the application of a framework (and, optionally, a frontend) from a UML model."""
 
     def __init__(self, model_file, framework=None, output_dir='generated', config_file=CONFIG_FILE, force=False,
-                 frontend=None, options=None):
+                 frontend=None, options=None, diagram=None):
         self.model_file = model_file
+        self.diagram = diagram  # class diagram of a Markdown model (position or title)
         self.force = force
         self.options = dict(options or {})  # framework options, e.g. {'java_package': 'com.acme.shop'}
         self.config = read_yaml(config_file)
@@ -59,7 +60,7 @@ class Generator(object):
         self.frontend = self._frontend(self.target, frontend)
         self._check_options()
         self.output_dir = os.path.abspath(output_dir)
-        self.project = Project.from_file(model_file)
+        self.project = Project.from_file(model_file, diagram=diagram)
 
     def _frontend(self, target, frontend):
         if frontend is None:

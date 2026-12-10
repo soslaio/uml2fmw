@@ -45,3 +45,16 @@ def test_generated_django_project_works(tmp_path, model):
     run([sys.executable, 'manage.py', 'makemigrations', '--check', '--dry-run'], cwd=project)
     output = run([sys.executable, 'manage.py', 'test', '--noinput'], cwd=project)
     assert 'OK' in output
+
+
+@slow
+@pytest.mark.skipif(not HAS_DJANGO, reason='Django is not installed')
+@pytest.mark.parametrize('diagram', ['Catalog', '2'])
+def test_django_from_a_markdown_model(tmp_path, diagram):
+    """examples/library.md has two Mermaid class diagrams: each one gives a working application."""
+    generator = generate('library.md', 'django', tmp_path, diagram=diagram)
+    project = generator.destination
+    run([sys.executable, 'manage.py', 'makemigrations', generator.project.package], cwd=project)
+    run([sys.executable, 'manage.py', 'check', '--fail-level', 'WARNING'], cwd=project)
+    run([sys.executable, 'manage.py', 'makemigrations', '--check', '--dry-run'], cwd=project)
+    assert 'OK' in run([sys.executable, 'manage.py', 'test', '--noinput'], cwd=project)

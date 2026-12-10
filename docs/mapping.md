@@ -173,6 +173,39 @@ Other cases:
   `EndRelationshipToMetaModelElement` and is named after the association; without multiplicities it is a required
   `ForeignKey` in the source class.
 
+## Mermaid class diagrams
+
+What the reader of Markdown files ([usage.md](usage.md#markdown-with-mermaid-class-diagrams)) makes of each element.
+The result is the same model an XMI file would give, so everything above applies.
+
+| Mermaid | UML |
+| --- | --- |
+| `class A` / `class A { ... }` / `A : +Type name` | Class `A` (names are `\w+`; `class A["Label"]` and `:::style` keep the name `A`) |
+| `+String title`, `-int pages`, `#Date d`, `~Type t` | Attribute with that type (the visibility is ignored); a type with spaces, arguments or `~` is rejected |
+| `+Date born [0..1]`, `+String tags [*]` | Attribute with that multiplicity (`1` when omitted) |
+| `+int count$` | Static attribute (no column) |
+| `<<abstract>>` | Abstract class |
+| `<<enumeration>>` / `<<enum>>` | Enumeration; each member is a literal (any text, `on loan` is one literal). An attribute typed by it is a choice |
+| `<<datatype>>` | Data type, not a class: attributes typed by it are stored as JSON, as for a UML data type |
+| `<<name>>` (any other) | Stereotype `name` of the class (`<<view_class>>` limits the pages to those classes) |
+| `A <\|-- B`, `B --\|> A` | Generalization: `A` is the parent of `B` |
+| `A "m1" --> "m2" B : role` | Association from `A` to `B`: `m2` is the multiplicity of the `B` end, `m1` of the `A` end, `role` the name of the `B` end. `B "m2" <-- "m1" A : role` is the same association |
+| `A -- B`, `A <--> B` | The same association, with `A` as the source |
+| `A "1" *-- "*" B` | `B` is a composite part of `A` (`on_delete=CASCADE`); `B --* A` makes the first class (`B`) the part |
+| `A o-- B`, `A --o B` | Aggregation: a plain association |
+| `A ..> B`, `A ..\|> B`, `A .. B` | Ignored with a warning |
+| `+Author author` (an attribute typed by a class) | Directed association, as in XMI |
+| `note for A "text"` | Documentation of `A` (the block's `documentation` wins) |
+
+Multiplicities accept `n`, `0..1`, `*`, `1..*`, `2..5`, and the words of the Mermaid documentation: `many` and `n`
+(`*`), `0..n` (`0..*`) and `1..n` (`1..*`). The name of the project is `project` in the metadata block, else the
+title in the front matter of the diagram, else the first `# heading`, else the file name.
+
+The `yaml uml2fmw` block fills what Mermaid cannot say: its keys become documentation, stereotypes and tagged values
+of the project, classes, attributes and associations (see [usage.md](usage.md#markdown-with-mermaid-class-diagrams)).
+Tagged values written in the block are the ones of [Attribute tagged values](#attribute-tagged-values) and of the
+class and association tables, so a Markdown model can express everything an XMI model can.
+
 ## Django
 
 The schema is rendered as described in the tables above (Django's own vocabulary). The generated project is

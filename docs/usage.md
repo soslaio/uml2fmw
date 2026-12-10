@@ -27,21 +27,23 @@ uml2fmw examples/library.uml --framework spring
 ```
 
 Each command creates `generated/library/`; its `README.md` explains how to run it. The [examples](../examples/README.md)
-folder has twelve more models of different kinds of systems.
+folder has twelve more models of different kinds of systems, and a model written as Markdown with Mermaid diagrams
+(`examples/library.md`, see [below](#markdown-with-mermaid-class-diagrams)).
 
 ## Command line
 
 ```
 uml2fmw MODEL_FILE [--framework {django,fastapi,pyramid,spring}] [--frontend {react,none}]
-                   [--output DIR] [--force] [--compile] [--show-code] [--show-object] [-v | -q] [--version]
-                   [--java-package PACKAGE]
+                   [--diagram N_OR_TITLE] [--output DIR] [--force] [--compile] [--show-code] [--show-object]
+                   [-v | -q] [--version] [--java-package PACKAGE]
 ```
 
 | Option | Description |
 | --- | --- |
-| `MODEL_FILE` | UML model: XMI 2.x (`.xmi`, `.uml`, `.xml`) or Visual Paradigm XML export. The format is detected from the content |
+| `MODEL_FILE` | UML model: XMI 2.x (`.xmi`, `.uml`, `.xml`), Visual Paradigm XML export or Markdown file with a Mermaid class diagram (`.md`). The format is detected from the content |
 | `-f`, `--framework` | `django`, `fastapi`, `spring` (Spring Boot) or `pyramid`. Default: `default_framework` in `uml2fmw/config.yml` (`pyramid`, for compatibility) |
 | `--frontend` | For the API frameworks (`fastapi`, `spring`): `react` (default) or `none` (API only) |
+| `--diagram` | Only for Markdown models with more than one class diagram: its position (starting at 1) or its title |
 | `--java-package` | Only for `spring`: Java package of the application, e.g. `org.acme.library`. Default: `com.example.<package>` |
 | `-o`, `--output DIR` | Folder where the application folder is created. Default: `./generated` |
 | `--force` | Replace the application folder even if it wasn't created by uml2fmw |
@@ -76,6 +78,77 @@ between versions):
 | Modelio | *Export > XMI* on the model |
 
 XMI 1.x files (UML 1.x tools such as ArgoUML) are not supported: the generator stops with an explanatory message.
+
+### Markdown with Mermaid class diagrams
+
+A Markdown file (a README, a design document) with a [Mermaid](https://mermaid.js.org/syntax/classDiagram.html)
+`classDiagram` is a model: no UML tool needed, and GitHub draws the diagram. The format is recognized by the fenced
+` ```mermaid ` block, whatever the file name.
+
+````markdown
+# Library
+
+```mermaid
+classDiagram
+    class Book {
+        <<view_class>>
+        +String isbn
+        +String title
+        +Date published [0..1]
+    }
+    Author "1" --> "*" Book : books
+```
+
+```yaml uml2fmw
+roles: [admin, librarian, reader]
+classes:
+  Book:
+    attributes:
+      isbn: {primary_key: true}
+      title: {max_length: 200}
+associations:
+  Author.books: {inverse: author}
+```
+````
+
+**What is read from the diagram** (see [mapping.md](mapping.md#mermaid-class-diagrams) for how each element maps):
+
+* Classes, attributes written `[visibility]Type name` (visibility is ignored) with an optional multiplicity after the
+  name (`[0..1]`, `[*]`) and `$` for static, enumerations (`<<enumeration>>` with the literals as members),
+  abstract classes (`<<abstract>>`), data types stored as JSON (`<<datatype>>`) and any other annotation as a
+  stereotype (`<<view_class>>`).
+* Relationships: `<|--` (inheritance), `*--` (composition), `o--` (aggregation), `-->`, `<--`, `<-->` and `--`
+  (association), with quoted multiplicities (`"1"`, `"0..1"`, `"*"`, `"1..*"`, `"many"`) and a label after a colon.
+  **The label is the role name of the end the arrow points to**: it becomes the field name and the reverse name, so
+  write `Author --> Book : books` and not a verb. Without a multiplicity an end is `1`. A class used only in a
+  relationship is created without attributes.
+* `note for Class "text"` is the documentation of the class.
+* Comments (`%%`) and syntax that only changes the drawing (`direction`, `classDef`, `style`, `cssClass`, `click`,
+  `link`, class labels, notes not attached to a class) are ignored. Dotted lines (dependencies, realizations) are
+  ignored with a warning.
+* Anything that would change the model is an error that names the line: methods (`+save()`), types with arguments
+  (`+String(50) name`: use `max_length` in the block), generics (`~T~`), namespaces and members without a type.
+
+**The metadata block.** Mermaid has nowhere to put tagged values, roles or the name of the other end of an
+association, so they go in a fenced block with the info string `yaml uml2fmw`, right after the diagram it describes
+(a file with several diagrams has one block for each; without a block the defaults are used):
+
+| Key | Meaning |
+| --- | --- |
+| `project`, `author`, `documentation` | Name (default: the diagram title, the first `# heading` or the file name), author and description of the model |
+| `roles`, `view_roles`, `create_roles`, `update_roles`, `delete_roles` | As in [security.md](security.md) |
+| `classes` | By class name: `documentation`, `stereotypes` (a list), `attributes` (by attribute name: `documentation`, `stereotypes` and tagged values) and, for the other keys, class tagged values (`db_table`, `ordering`...). An enumeration accepts `documentation` |
+| `associations` | By `Source.role` (the class the arrow starts from and its label) or `Source->Target` for an association without label: `inverse` (the role name of the source end, which becomes `related_name`), `documentation`, `stereotypes` and tagged values (`on_delete`...) |
+
+The tagged values are the ones of [mapping.md](mapping.md#attribute-tagged-values); `primary_key: true` marks the
+primary key and `default` gives the default value. YAML types are converted to text (`true`, `200`, a list becomes
+`a, b`), so `unique: true` and `max_length: 200` work as written. A name that is not in the diagram is an error,
+which catches typos.
+
+**Several diagrams in one file.** Only `classDiagram` blocks count (flowcharts and other diagrams are ignored). With
+more than one, choose with `--diagram` (a position starting at 1, or the title given in the block's front matter,
+`---` `title: Loans` `---`); without it, the command lists them and stops. A value made only of digits is always a
+position.
 
 ### Visual Paradigm XML
 
@@ -162,6 +235,9 @@ Scaffold file and folder names may contain placeholders: `+package+` (the packag
 | Problem | Solution |
 | --- | --- |
 | `Unknown model format` | The file isn't XMI 2.x nor a Visual Paradigm XML export; export it again (see above) |
+| `... has no Mermaid class diagram` | The Markdown file has no fenced `mermaid` block starting with `classDiagram` (the block must be closed and the first statement must be `classDiagram`) |
+| `... has N class diagrams; choose one with --diagram` | Pass the position or the title of the diagram to generate |
+| `line N: ... not supported` / `not recognized` | The diagram uses Mermaid syntax that uml2fmw doesn't read (methods, generics, namespaces...); the message says what to write instead |
 | `XMI 1.x (UML 1.x) is not supported` | Export as XMI 2.x, or open the model in a UML 2 tool and export it from there |
 | `... already exists and was not generated by uml2fmw` | Choose another `--output`, remove the folder, or use `--force` |
 | Warnings about unknown types | Use one of the type names of [mapping.md](mapping.md#types) or the `field_type` tagged value |

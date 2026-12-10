@@ -98,10 +98,11 @@ def run(args, cwd, env=None, timeout=600):
     return result.stdout + result.stderr
 
 
-def generate(example, framework, output, frontend=None, options=None):
+def generate(example, framework, output, frontend=None, options=None, diagram=None):
     """Generate an example (a name in ``examples/`` or the path of a model) and return the generator."""
     model = example if os.path.isabs(example) else os.path.join(EXAMPLES_DIR, example)
-    generator = Generator(model, framework=framework, output_dir=str(output), frontend=frontend, options=options)
+    generator = Generator(model, framework=framework, output_dir=str(output), frontend=frontend, options=options,
+                          diagram=diagram)
     generator.generate()
     return generator
 
@@ -273,3 +274,12 @@ def external_postgres(url):
 
 def database_name(framework, example):
     return ('%s_%s' % (framework, os.path.splitext(example)[0])).lower()
+
+
+def build_examples_module():
+    """The ``tools/build_examples.py`` module (writes the Markdown form of the example models)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('build_examples', os.path.join(ROOT, 'tools', 'build_examples.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module

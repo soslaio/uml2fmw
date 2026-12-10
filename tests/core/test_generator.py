@@ -81,3 +81,78 @@ def test_options_of_the_chosen_target_and_unset_options_are_accepted(tmp_path):
     Generator(LIBRARY_XMI, framework='spring', output_dir=str(tmp_path), frontend='none',
               options={'java_package': 'org.acme'})
     Generator(LIBRARY_XMI, framework='django', output_dir=str(tmp_path), options={'java_package': None})
+
+
+# ------------------------------------------------- Markdown and XMI models agree
+SHOP_MARKDOWN = '''# Shop
+
+```mermaid
+classDiagram
+    class Author {
+        +String name
+        +Date born [0..1]
+    }
+    class Book {
+        +String title
+        +int pages
+    }
+    Author "1" --> "*" Book : books
+```
+
+```yaml uml2fmw
+project: Shop
+classes:
+  Book:
+    documentation: A published work.
+associations:
+  Author.books: {inverse: author}
+```
+'''
+
+SHOP_XMI = '''
+<packagedElement xmi:type="uml:Class" xmi:id="Author" name="Author">
+  <ownedAttribute xmi:id="Author.name" name="name">
+    <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#String"/>
+  </ownedAttribute>
+  <ownedAttribute xmi:id="Author.born" name="born">
+    <lowerValue xmi:type="uml:LiteralInteger" xmi:id="Author.born.l" value="0"/>
+    <upperValue xmi:type="uml:LiteralInteger" xmi:id="Author.born.u" value="1"/>
+    <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#Date"/>
+  </ownedAttribute>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="Book" name="Book">
+  <ownedComment xmi:id="Book.doc" annotatedElement="Book"><body>A published work.</body></ownedComment>
+  <ownedAttribute xmi:id="Book.title" name="title">
+    <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#String"/>
+  </ownedAttribute>
+  <ownedAttribute xmi:id="Book.pages" name="pages">
+    <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#Integer"/>
+  </ownedAttribute>
+</packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="writes" memberEnd="Author.books Book.author"
+    navigableOwnedEnd="Author.books">
+  <ownedEnd xmi:id="Book.author" name="author" type="Author" association="writes"/>
+  <ownedEnd xmi:id="Author.books" name="books" type="Book" association="writes">
+    <lowerValue xmi:type="uml:LiteralInteger" xmi:id="Author.books.l" value="0"/>
+    <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="Author.books.u" value="*"/>
+  </ownedEnd>
+</packagedElement>
+'''
+
+
+def test_markdown_model_generates_the_same_application_as_the_equivalent_xmi(tmp_path, write_xmi, monkeypatch):
+    monkeypatch.setattr('secrets.token_urlsafe', lambda *args: 'fixed-secret')
+    xmi = write_xmi(SHOP_XMI, name='Shop')
+    markdown = tmp_path / 'shop.md'
+    markdown.write_text(SHOP_MARKDOWN, encoding='utf-8')
+
+    def generate_from(model, folder):
+        codes = Generator(model, framework='django', output_dir=str(tmp_path / folder)).generate()
+        return {os.path.relpath(path, str(tmp_path / folder)): code for path, code in codes.items()}
+
+    from_xmi, from_markdown = generate_from(xmi, 'xmi'), generate_from(str(markdown), 'md')
+    assert sorted(from_markdown) == sorted(from_xmi)
+    # Only the README names the format the model was read from.
+    assert [path for path in from_xmi if from_xmi[path] != from_markdown[path]] == ['shop/README.md']
+    assert 'class Book(models.Model)' in from_markdown['shop/shop/models.py']
+    assert "related_name='books'" in from_markdown['shop/shop/models.py']

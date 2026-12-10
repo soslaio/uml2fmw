@@ -7,7 +7,8 @@ Enterprise Architect XMI (``.xmi``) or Visual Paradigm XML (``.xml``).
 
 The index is built from what uml2fmw *reads* from every file in ``examples/``
 (including hand-written ones such as ``library.uml``), with a Mermaid class
-diagram per model.
+diagram per model. :func:`markdown_model` writes the same model as a Markdown file that uml2fmw can read back
+(a diagram plus a ``yaml uml2fmw`` metadata block); the tests use it to check that nothing is lost.
 
 Usage::
 
@@ -17,14 +18,17 @@ Usage::
 
 import argparse
 import os
+import re
 import sys
 from xml.sax.saxutils import escape, quoteattr
+
+import yaml
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES_DIR = os.path.join(ROOT, 'examples')
 sys.path.insert(0, ROOT)
 
-from uml2fmw.mapping.schema import Schema  # noqa: E402
+from uml2fmw.mapping.schema import MAX_LENGTH_FIELDS, TYPE_MAP, Schema, normalize_type  # noqa: E402
 from uml2fmw.readers import load_project  # noqa: E402
 
 UML_TYPES = ('String', 'Integer', 'Boolean', 'Real', 'UnlimitedNatural')
@@ -992,6 +996,141 @@ def mermaid(project):
     return '\n'.join(lines)
 
 
+# ============================================================ Markdown form
+MODEL_TAGS = ('roles', 'view_roles', 'create_roles', 'update_roles', 'delete_roles')
+
+
+def native(value):
+    """A tagged value in the YAML type that reads back as the same text ('true', '200' -> True, 200)."""
+    if value in ('true', 'false'):
+        return value == 'true'
+    if re.match(r'^(0|-?[1-9][0-9]*)$', value or ''):
+        return int(value)
+    return value
+
+
+def type_options(attribute):
+    """(Mermaid type name, tagged values replacing the arguments of the type: String(50) -> max_length=50)."""
+    base, args = normalize_type(attribute.attr_type)
+    tags = {}
+    field_class = TYPE_MAP.get(base)
+    if field_class in MAX_LENGTH_FIELDS and args and args[0].isdigit():
+        tags['max_length'] = args[0]
+    if field_class == 'DecimalField' and args and args[0].isdigit():
+        tags['max_digits'] = args[0]
+        if len(args) > 1 and args[1].isdigit():
+            tags['decimal_places'] = args[1]
+    return re.sub(r'[^\w.:]', '', (attribute.attr_type or '').split('(')[0]) or 'String', tags
+
+
+def description(element, extra=None):
+    """Metadata entry (documentation, stereotypes, tagged values) of a model element."""
+    entry = {}
+    if element.documentation.strip():
+        entry['documentation'] = element.documentation.strip()
+    if len(element.stereotypes):
+        entry['stereotypes'] = list(element.stereotypes.names)
+    for tagged_value in element.tagged_values:
+        entry[tagged_value.name] = native(tagged_value.value)
+    entry.update(extra or {})
+    return entry
+
+
+def markdown_model(project):
+    """The model as Markdown: a Mermaid class diagram with a label on every association and its metadata block."""
+    lines = ['classDiagram']
+    classes = {}
+    for enumeration in project.enumerations:
+        lines += ['    class %s {' % enumeration.name, '        <<enumeration>>']
+        lines += ['        %s' % literal.name for literal in enumeration.literals] + ['    }']
+    datatypes = sorted(set(a.attr_type for c in project.classes for a in c.attributes.plain_attributes
+                           if a.type_kind == 'datatype'))
+    for name in datatypes:
+        lines += ['    class %s {' % name, '        <<datatype>>', '    }']
+    for classe in project.classes:
+        lines.append('    class %s {' % classe.name)
+        if classe.is_abstract:
+            lines.append('        <<abstract>>')
+        entries = {}
+        for attribute in classe.attributes.plain_attributes:
+            if attribute.is_derived:
+                continue
+            type_name, type_tags = type_options(attribute)
+            multiplicity = '' if attribute.multiplicity == '1' else ' [%s]' % attribute.multiplicity
+            lines.append('        +%s %s%s%s' % (type_name, attribute.name, multiplicity,
+                                                 '$' if attribute.is_static else ''))
+            extra = dict(type_tags)
+            if attribute.is_id:
+                extra['primary_key'] = True
+            if attribute.default_literal is not None:
+                extra['default'] = attribute.default_literal
+            elif attribute.default is not None:
+                extra['default'] = native(attribute.default)
+            entry = description(attribute, extra)
+            if entry:
+                entries[attribute.name] = entry
+        lines.append('    }')
+        entry = description(classe)
+        if entries:
+            entry['attributes'] = entries
+        if entry:
+            classes[classe.name] = entry
+    for enumeration in project.enumerations:
+        if enumeration.documentation.strip():
+            classes[enumeration.name] = {'documentation': enumeration.documentation.strip()}
+    for classe in project.classes:
+        for parent in classe.parents:
+            lines.append('    %s <|-- %s' % (parent.name, classe.name))
+    associations = {}
+    for association in project.associations:
+        source, target = project.classes[association.from_id].name, project.classes[association.to_id].name
+        operator = '-->'
+        if association.target.is_composite:
+            operator = '*--'
+        elif association.source.is_composite:
+            operator = '--*'
+        elif association.target.aggregation == 'shared':
+            operator = 'o--'
+        elif association.source.aggregation == 'shared':
+            operator = '--o'
+        label = ' : %s' % association.target.name if association.target.name else ''
+        lines.append('    %s "%s" %s "%s" %s%s' % (
+            source, association.source.multiplicity, operator, association.target.multiplicity, target, label))
+        entry = association_description(association)
+        if entry:
+            role = association.target.name
+            associations['%s.%s' % (source, role) if role else '%s->%s' % (source, target)] = entry
+    metadata = {'project': project.name}
+    if project.author:
+        metadata['author'] = project.author
+    if project.documentation.strip():
+        metadata['documentation'] = project.documentation.strip()
+    for name in MODEL_TAGS:
+        if project.tagged_values.value(name):
+            metadata[name] = [part.strip() for part in project.tagged_values.value(name).split(',') if part.strip()]
+    if classes:
+        metadata['classes'] = classes
+    if associations:
+        metadata['associations'] = associations
+    block = yaml.safe_dump(metadata, sort_keys=False, allow_unicode=True, default_flow_style=None, width=110)
+    return '# %s\n\n```mermaid\n%s\n```\n\n```yaml uml2fmw\n%s```\n' % (project.name, '\n'.join(lines), block)
+
+
+def association_description(association):
+    """Metadata entry of an association: the tagged values of the association and of the end it points to."""
+    entry = {}
+    documentation = (association.documentation or association.target.documentation).strip()
+    if documentation:
+        entry['documentation'] = documentation
+    if len(association.stereotypes):
+        entry['stereotypes'] = list(association.stereotypes.names)
+    if association.source.name:
+        entry['inverse'] = association.source.name
+    for tagged_value in list(association.target.tagged_values) + list(association.tagged_values):
+        entry.setdefault(tagged_value.name, native(tagged_value.value))
+    return entry
+
+
 def permissions_table(project):
     """Markdown table of the roles allowed to do each action, for models that declare their roles."""
     if not project.tagged_values.value('roles'):
@@ -1025,6 +1164,9 @@ def index(files):
             'declare their own roles and permissions (see [docs/security.md](../docs/security.md)).\n\n'
             'The diagrams below are drawn from what uml2fmw reads from each file. The files (except `library.uml`) '
             'and this page are generated by `tools/build_examples.py`: edit that script, not the files.\n\n'
+            'A model can also be a Markdown file with Mermaid class diagrams: see [`library.md`](library.md), which '
+            'has two diagrams and shows the `yaml uml2fmw` block for what Mermaid cannot express (see '
+            '[docs/usage.md](../docs/usage.md)).\n\n'
             '| Example | File | Format | Classes | Highlights |\n| --- | --- | --- | --- | --- |\n%s\n\n%s'
             % ('\n'.join(rows), '\n'.join(sections)))
 
@@ -1053,7 +1195,7 @@ def main(argv=None):
                 with open(path, 'w', encoding='utf-8', newline='\n') as stream:
                     stream.write(content)
 
-    files = sorted(set(os.listdir(EXAMPLES_DIR)) - {'README.md'})
+    files = sorted(f for f in os.listdir(EXAMPLES_DIR) if f.endswith(('.uml', '.xmi', '.xml')))
     readme = os.path.join(EXAMPLES_DIR, 'README.md')
     content = index(files)
     current = open(readme, encoding='utf-8').read() if os.path.exists(readme) else None

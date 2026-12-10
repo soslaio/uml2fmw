@@ -14,6 +14,13 @@ Unreleased
 
 Added
 ~~~~~
+- Markdown files with Mermaid class diagrams are accepted as models (``uml2fmw README.md``): classes, attributes,
+  enumerations, inheritance, composition, aggregation and associations with multiplicities and role labels are read
+  from the ``classDiagram``, and the information Mermaid cannot express (tagged values, roles and permissions,
+  primary keys, defaults, the name of the other end of an association, documentation) goes in an optional
+  ``yaml uml2fmw`` block after the diagram. Methods, generics, namespaces and other syntax that would change the
+  model are reported with their line instead of being ignored. A file with several class diagrams needs
+  ``--diagram`` (position or title). See ``docs/usage.md`` and ``examples/library.md``.
 - Release workflow (``.github/workflows/release.yml``): pushing a ``vX.Y.Z`` tag builds the package, checks it,
   publishes it to PyPI through Trusted Publishing and creates the GitHub release with the notes from this file.
 

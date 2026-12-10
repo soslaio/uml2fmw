@@ -76,3 +76,79 @@ def test_module_entry_point_and_legacy_script(tmp_path):
     output = run([sys.executable, script, '-o', '--compile', VP_XML], cwd=tmp_path)  # old options: -o = --show-object
     assert 'Class "Cliente"' in output
     assert os.path.exists(str(tmp_path / 'generated' / 'loja' / 'loja' / 'models' / 'all_models.py'))
+
+
+# ---------------------------------------------------------- Markdown models
+TWO_DIAGRAMS = '''# Shop
+
+```mermaid
+---
+title: Catalog
+---
+classDiagram
+    class Item {
+        +String name
+    }
+```
+
+```mermaid
+---
+title: Orders
+---
+classDiagram
+    class Order {
+        +Date placed
+    }
+```
+'''
+
+
+@pytest.fixture
+def two_diagrams(tmp_path):
+    path = tmp_path / 'shop.md'
+    path.write_text(TWO_DIAGRAMS, encoding='utf-8')
+    return str(path)
+
+
+def test_cli_help_mentions_markdown_and_diagram(capsys):
+    with pytest.raises(SystemExit):
+        main(['--help'])
+    out = ' '.join(capsys.readouterr().out.split())  # the help is wrapped to the terminal width
+    assert '--diagram N_OR_TITLE' in out and 'Markdown files with Mermaid class diagrams' in out
+    assert 'Markdown file with a Mermaid class diagram (.md)' in out
+
+
+@pytest.mark.parametrize('choice, model', [('1', 'item'), ('2', 'order'), ('Orders', 'order'), ('catalog', 'item')])
+def test_cli_generates_the_chosen_diagram(tmp_path, caplog, two_diagrams, choice, model):
+    caplog.set_level('INFO')
+    out = tmp_path / 'out'
+    assert main([two_diagrams, '-f', 'django', '-o', str(out), '--diagram', choice]) == 0
+    project_name = 'catalog' if model == 'item' else 'orders'
+    assert 'Mermaid class diagram model "%s"' % project_name.capitalize() in caplog.text
+    models_file = out / project_name / project_name / 'models.py'
+    assert ('class %s(models.Model)' % model.capitalize()) in models_file.read_text()
+
+
+def test_cli_several_diagrams_without_a_choice_lists_them(tmp_path, caplog, two_diagrams):
+    assert main([two_diagrams, '-f', 'django', '-o', str(tmp_path / 'out')]) == 2
+    assert '2 class diagrams; choose one with --diagram' in caplog.text
+    assert '1. Catalog (line 3)' in caplog.text and '2. Orders (line 13)' in caplog.text
+    assert not (tmp_path / 'out').exists()
+
+
+def test_cli_unknown_diagram(tmp_path, caplog, two_diagrams):
+    assert main([two_diagrams, '-o', str(tmp_path / 'out'), '--diagram', '3']) == 2
+    assert 'has no class diagram "3"' in caplog.text
+
+
+def test_cli_rejects_diagram_with_an_xmi_model(tmp_path, caplog):
+    assert main([LIBRARY_XMI, '-o', str(tmp_path), '--diagram', '1']) == 2
+    assert '--diagram option only applies to Markdown' in caplog.text and 'read as XMI 2.x' in caplog.text
+    assert not os.path.exists(str(tmp_path / 'library'))
+
+
+def test_cli_unsupported_diagram_syntax_exits_with_the_line(tmp_path, caplog):
+    path = tmp_path / 'bad.md'
+    path.write_text('```mermaid\nclassDiagram\n  class A {\n    +save()\n  }\n```\n', encoding='utf-8')
+    assert main([str(path), '-o', str(tmp_path / 'out')]) == 2
+    assert '"bad.md", line 4: methods are not supported' in caplog.text

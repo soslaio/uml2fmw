@@ -22,8 +22,13 @@ def build_parser():
         prog='uml2fmw',
         description='Generate a web application skeleton (models, forms, views...) from a UML class model.',
         epilog='Supported model formats: XMI 2.x (Papyrus, Enterprise Architect, MagicDraw, StarUML, '
-               'Visual Paradigm...) and the XML export of Visual Paradigm.')
-    parser.add_argument('model_file', metavar='MODEL_FILE', help='UML model file (.xmi, .uml or .xml).')
+               'Visual Paradigm...), the XML export of Visual Paradigm and Markdown files with Mermaid class '
+               'diagrams.')
+    parser.add_argument('model_file', metavar='MODEL_FILE',
+                        help='UML model file (.xmi, .uml, .xml) or Markdown file with a Mermaid class diagram (.md).')
+    parser.add_argument('--diagram', metavar='N_OR_TITLE',
+                        help='Class diagram to read when a Markdown model has more than one: its position '
+                             '(starting at 1) or its title.')
     parser.add_argument('-f', '--framework', choices=available_frameworks(),
                         help='Framework to generate (default: the "default_framework" of config.yml).')
     parser.add_argument('--frontend', choices=available_frontends(),
@@ -75,7 +80,7 @@ def compile_files(genfiles_and_codes):
 def run(args):
     logger.info('Reading "%s".', args.model_file)
     generator = Generator(args.model_file, framework=args.framework, output_dir=args.output, force=args.force,
-                          frontend=args.frontend, options=target_options(args))
+                          frontend=args.frontend, options=target_options(args), diagram=args.diagram)
     project = generator.project
     logger.info('%s model "%s": %d classes, %d associations, %d enumerations.', project.source_format,
                 project.name, len(project.classes), len(project.associations), len(project.enumerations))
