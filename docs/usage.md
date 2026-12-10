@@ -5,8 +5,9 @@ schemas, pages or endpoints, tests and deployment files.
 
 ## Installation
 
-Python 3.8+ is required to run the generator (the generated Python applications need Python 3.10+, the Spring Boot
-ones Java 21+, and the React frontends Node.js 20.19+).
+Python 3.12+ is required to run the generator (tested on 3.12 to 3.15). The generated applications have their own
+requirements: Python 3.10+ for the Python ones, Java 21+ for the Spring Boot ones, and Node.js 20.19+ for the React
+frontends.
 
 ```bash
 git clone https://github.com/soslaio/py2fmw.git

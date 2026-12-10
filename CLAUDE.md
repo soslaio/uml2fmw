@@ -1,0 +1,97 @@
+# CLAUDE.md
+
+This file gives Claude Code guidance for working in this repository.
+
+## What this project is
+
+`uml2fmw` is a code generator: it reads a UML class model (XMI 2.x or a Visual Paradigm XML export) and generates a
+complete web application skeleton for Django, FastAPI (+ React), Spring Boot (+ React) or Pyramid (legacy). Every
+generated app includes sign-in, role-based access control (roles and permissions come from UML tagged values), an
+audit log, tests, a Dockerfile, docker-compose and a GitHub Actions workflow.
+
+The generator itself is Python 3.12+, tested on 3.12 to 3.15 (dependencies: chameleon, Jinja2, lxml, PyYAML). The
+*generated* applications target Python 3.10+, Java 21 and Node.js 20.19+.
+
+## Commands
+
+```bash
+pip install -e ".[testing]"                 # dev install (add ,pyramid,postgres for those tests)
+UML2FMW_TEST_POSTGRES_URL=postgresql://postgres:secret@localhost:5432/postgres \
+  pytest tests/test_examples.py -k postgresql   # PostgreSQL tests on an existing server (see below)
+pytest -m "not slow"                        # fast unit tests: readers, mapping, generator
+pytest                                      # also generates and runs an app per example and framework
+pytest tests/test_django_mapping.py -k name # single file / single test
+python tools/build_examples.py              # rebuild examples/ and examples/README.md
+python tools/build_examples.py --check      # what test_examples_are_up_to_date runs
+
+uml2fmw examples/library.uml --framework django       # -> generated/library/
+uml2fmw examples/library.uml --framework fastapi      # backend/ + frontend/ (React)
+uml2fmw examples/library.uml --framework spring --frontend none --java-package com.acme.lib
+uml2fmw MODEL -f django --compile -v                  # syntax-check generated Python, debug logging
+```
+
+Lint: flake8 with `max-line-length = 120` (configured in `setup.cfg`; `uml2fmw/scaffolds` is excluded).
+
+Slow tests (`tests/test_examples.py`, marker `slow`) run generated projects in subprocesses and skip automatically
+when a tool is missing (Django, FastAPI, Pyramid, npm, java, PostgreSQL). npm packages are cached in
+`~/.cache/uml2fmw-tests`. `tests/frontend_e2e/` holds Vitest end-to-end tests of the React UI that run against a
+live FastAPI or Spring Boot backend started by `test_react_end_to_end`.
+
+The PostgreSQL tests use the server in `UML2FMW_TEST_POSTGRES_URL` (PostgreSQL 13+; its user must be able to create
+databases; the `uml2fmw_test_*` databases on it are dropped and created again on every run). Without the variable
+they start an embedded server from the `pgserver` package (only installable on Python 3.12: it has no wheels for
+3.13+); without either they are skipped.
+
+CI (`.github/workflows/tests.yml`): flake8 and the fast tests on Python 3.12, 3.13, 3.14 and 3.15; the full suite
+(with a PostgreSQL service container) on 3.12 only.
+
+## Architecture
+
+The pipeline is: **model file → reader → `models.Project` → framework context builder → scaffold rendering**.
+
+1. **Readers** (`uml2fmw/readers/`): `load_project()` parses XML safely (no entity resolution, no network) and
+   detects the format from the content, not the extension. `xmi.py` handles XMI 2.x from Papyrus, Enterprise
+   Architect, MagicDraw, StarUML, etc.; `visual_paradigm.py` handles the VP XML export.
+2. **Model** (`uml2fmw/models/`): format-independent UML objects (classes, attributes, associations,
+   generalizations, enumerations, stereotypes, tagged values). Collections use `containers.py` (`ListBase`,
+   `DictBase`...): iterating yields items, and they support `filter(attr[, value])` / `find(attr, value)`, which
+   the templates rely on.
+3. **Frameworks** (`uml2fmw/frameworks/`): each module exposes `template_context(project, ...)` returning the extra
+   template variables; they are registered in `frameworks/__init__.py` (`CONTEXT_BUILDERS`, `FRONTEND_BUILDERS`).
+   - `schema.py` takes all relational decisions once (field types, options, PKs, FK placement, names, clashes) using
+     Django field vocabulary (`CharField`, `ForeignKey`...); the adapters translate from it. Rules are documented in
+     `docs/mapping.md`.
+   - `security.py` derives roles/permissions from tagged values (`roles`, `view_roles`, `create_roles`,
+     `update_roles`, `delete_roles`); see `docs/security.md`.
+   - `api.py` defines the REST API contract shared by `fastapi.py` and `spring.py`, which is why one React frontend
+     (`react.py`, built from `context['app']`) works with both backends.
+4. **Generator** (`generator.py`): copies the scaffold from `uml2fmw/scaffolds/<scaffold>/` (and the frontend
+   scaffold into `frontend/`), renames `+package+` folders to the project package, applies `path_replacements`
+   (e.g. `+javapath+` → `com/example/shop`), renders templates, tidies whitespace, and writes a `.uml2fmw` marker
+   file. An existing output folder is only overwritten if it contains that marker (or with `--force`).
+5. **Configuration** (`uml2fmw/config.yml`): framework → scaffold mapping, allowed/default frontends, template
+   engines per extension, and the package placeholder. The default framework is `pyramid`.
+
+### Scaffold templates
+
+- `*.u2p` files are rendered with **Chameleon** (`PageTemplate`); `*.j2` files with **Jinja2**. The extension is
+  removed after rendering; any other file is copied verbatim.
+- Jinja2 uses custom delimiters so they don't clash with Python/TSX/HTML: `[[ expr ]]`, `[% stmt %]`, `[# comment #]`,
+  with `StrictUndefined` (undefined variables are errors), `trim_blocks` and `lstrip_blocks`.
+- `file_expansions` in a context maps a filename token to a list of `(value, extra_vars)`, rendering one file per
+  item (e.g. `+model+.py` → `book.py`, `author.py`).
+- Prefer `.j2` for new templates; `.u2p` remains mostly in the Django and Pyramid scaffolds.
+
+## Conventions
+
+- Source files start with `# -*- coding: utf-8 -*-` and a module docstring; code, comments, docs and messages are
+  in English.
+- Keep framework-independent logic in `schema.py` / `security.py` / `api.py`; framework modules only translate
+  it into their own syntax. A mapping change usually needs updates in all adapters plus `docs/mapping.md`.
+- When changing a scaffold, regenerate an example and run its slow test for that framework
+  (e.g. `pytest tests/test_examples.py -k "django and library"`).
+- After changing the example models or their builder, run `python tools/build_examples.py` so the
+  `test_examples_are_up_to_date` check passes. `examples/library.uml` is hand-maintained.
+- Record user-visible changes in `CHANGES.rst`.
+- `generated/` is the default output directory and is not part of the source tree.
+- `uml2fmw/uml2pyramid.py` is a backwards-compatible wrapper around the CLI; don't add features there.

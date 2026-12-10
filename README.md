@@ -23,8 +23,8 @@ the **Visual Paradigm XML** export. The format is detected automatically.
 
 ## Quick start
 
-Requires Python 3.8+ (the generated Python applications need Python 3.10+, the Spring Boot ones Java 21+, and the
-React frontend Node.js 20.19+).
+The generator requires Python 3.12+ (tested on 3.12 to 3.15). The generated applications have their own
+requirements: Python 3.10+ for the Python ones, Java 21+ for Spring Boot, and Node.js 20.19+ for the React frontend.
 
 ```bash
 pip install .
@@ -105,6 +105,11 @@ python tools/build_examples.py   # after changing the examples
 ```
 
 The slow tests need the frameworks installed (`pip install -e ".[testing]"` installs Django, FastAPI and their
-dependencies; add `[testing,pyramid,postgres]` for Pyramid and for running the applications' tests on PostgreSQL
-with `pgserver`), Node.js/npm for the React builds and end-to-end tests, and a JDK 21 for Spring Boot; missing
-tools make the corresponding tests skip.
+dependencies; add `[testing,pyramid]` for Pyramid), Node.js/npm for the React builds and end-to-end tests, and a
+JDK 21 for Spring Boot; missing tools make the corresponding tests skip.
+
+The applications' tests also run on PostgreSQL (13 or newer). Point `UML2FMW_TEST_POSTGRES_URL` at a server whose
+user can create databases, for example `postgresql://postgres:secret@localhost:5432/postgres`; the
+`uml2fmw_test_*` databases on it are dropped and created again on every run. Without the variable, Python 3.12
+can start an embedded server instead (`pip install -e ".[postgres]"` installs `pgserver`, which has no wheels for
+3.13 and newer); without either, the PostgreSQL tests skip.
