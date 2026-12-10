@@ -20,9 +20,10 @@ from collections import OrderedDict
 
 import yaml
 
+from ..containers import ListBase
 from ..models import (Association, AssociationEnd, Attribute, Classe, Enumeration, EnumerationLiteral,
-                      Generalization, Project, Stereotype, Stereotypes, TaggedValue, TaggedValues,
-                      parse_multiplicity)
+                      Generalization, Operation, Operations, Parameter, Project, Stereotype, Stereotypes, TaggedValue,
+                      TaggedValues, parse_multiplicity)
 
 logger = logging.getLogger(__name__)
 
@@ -200,7 +201,17 @@ MEMBER = re.compile(r'^(?P<visibility>[+\-#~])?\s*(?P<type>[\w.:]+)\s+(?P<name>\
                     r'\s*(?P<static>\$)?$')
 LITERAL = re.compile(r'^[+\-#~]?\s*([^\s(][^()]*?)\s*$')   # free text, as in Mermaid: "on loan"
 GENERIC = re.compile(r'\w~[^~\s]+~')   # List~int~ (a leading ~ is the package visibility)
-TYPE_WITH_ARGUMENTS = re.compile(r'^[+\-#~]?\s*[\w.:]+\s*\(\s*[\d\s,]*\)\s+\w+')
+COLLECTIONS = ('List', 'Set', 'Collection', 'Iterable', 'Sequence', 'Array', 'ArrayList', 'LinkedList', 'HashSet',
+               'TreeSet', 'SortedSet', 'Queue', 'Deque', 'Vector')
+#: ``List~Type~ name`` (or ``List~Type~`` alone, as a return type): a collection of ``Type``.
+COLLECTION = re.compile(r'\b(?:%s)~(?P<type>[\w.:]+)~(?:\s+(?P<name>\w+)\b)?' % '|'.join(COLLECTIONS), re.I)
+TYPE_WITH_ARGUMENTS = re.compile(r'^[+\-#~]?\s*[\w.:]+\s*\(\s*\d[\d\s,]*\)\s+\w+')   # String(50) name
+METHOD = re.compile(r'^(?P<visibility>[+\-#~])?\s*(?P<name>\w+)\s*\((?P<parameters>[^()]*)\)\s*(?P<static>\$)?'
+                    r'(?P<abstract>\*)?\s*(?P<returns>[\w.:]+(?:\s*\[[^\]]*\])?)?\s*(?P<static_after>\$)?'
+                    r'(?P<abstract_after>\*)?$')
+PARAMETER = re.compile(r'^(?:(?P<type>[\w.:]+)\s+)?(?P<name>\w+)\s*(?:\[(?P<mult>[^\]]*)\])?$')
+RETURN_TYPE = re.compile(r'^(?P<type>[\w.:]+)\s*(?:\[(?P<mult>[^\]]*)\])?$')
+VISIBILITIES = {'+': 'public', '-': 'private', '#': 'protected', '~': 'package'}
 MULTIPLICITY_WORDS = {'many': '*', 'n': '*', '0..n': '0..*', '1..n': '1..*'}
 MULTIPLICITY = re.compile(r'^(?:\*|\d+(?:\.\.(?:\d+|\*))?)$')
 ENUMERATION_ANNOTATIONS = ('enumeration', 'enum')
@@ -354,7 +365,7 @@ class DiagramReader(object):
                 info.members.append((line, found.group(2).strip()))
             return None, False
         if GENERIC.search(text):
-            self.fail(line, 'generics (~T~) are not supported: "%s"' % text)
+            self.fail(line, 'generics (~T~) are not supported, except collections such as List~Type~: "%s"' % text)
         self.fail(line, 'not recognized: "%s". Supported: class, members, <<annotations>>, relationships '
                         '(<|-- *-- o-- --> --).' % text)
 
@@ -400,15 +411,65 @@ class DiagramReader(object):
         self.relationships.append(relationship)
 
     # ----------------------------------------------------------------- model
-    def attribute(self, info, line, text, enumerations, datatypes=()):
+    @staticmethod
+    def is_method(text):
+        """Whether a member is a method (``String(50) name`` is a type with arguments, not a method)."""
+        return '(' in text and not TYPE_WITH_ARGUMENTS.match(text)
+
+    def type_reference(self, type_name, enumerations, datatypes):
+        """(type id, type kind) of a type written in an operation: an enumeration, data type or class."""
+        if type_name in enumerations:
+            return type_name, 'enumeration'
+        if type_name in datatypes:
+            return type_name, 'datatype'
+        if type_name in self.classes and not self.classes[type_name].is_enumeration:
+            return type_name, 'class'
+        return None, None
+
+    def parameter(self, line, text, number, enumerations, datatypes, direction='in'):
+        found = (RETURN_TYPE if direction == 'return' else PARAMETER).match(text)
+        if found is None:
+            self.fail(line, 'invalid parameter "%s" of a method. Write it as "Type name" or "name".' % text)
+        type_name = found.group('type')
+        type_id, kind = self.type_reference(type_name, enumerations, datatypes) if type_name else (None, None)
+        lower, upper = self.multiplicity(line, found.group('mult')) if found.group('mult') is not None else (1, 1)
+        name = 'return' if direction == 'return' else found.group('name')
+        return Parameter(name=name, attr_type=type_name, type_id=type_id, type_kind=kind, lower=lower, upper=upper,
+                         direction=direction)
+
+    @staticmethod
+    def collections(text):
+        """Write ``List~Type~ name`` as ``Type name [*]``: a collection is a many-valued member."""
+        return COLLECTION.sub(lambda f: '%s %s [*]' % (f.group('type'), f.group('name') or '') if f.group('name')
+                              else '%s [*]' % f.group('type'), text)
+
+    def operation(self, info, line, text, enumerations, datatypes=()):
+        text = self.collections(text)
         if GENERIC.search(text):
-            self.fail(line, 'generics (~T~) are not supported: "%s"' % text)
-        if '(' in text:
-            if TYPE_WITH_ARGUMENTS.match(text):
-                self.fail(line, '"%s" looks like a method to Mermaid. Write the type without arguments and put the '
-                                'length in the metadata block (max_length, max_digits, decimal_places).' % text)
-            self.fail(line, 'methods are not supported: "%s". Only attributes (Type name) can be part of a model.'
-                      % text)
+            self.fail(line, 'generics (~T~) are not supported, except collections such as List~Type~: "%s"' % text)
+        found = METHOD.match(text)
+        if found is None:
+            self.fail(line, 'not a method: "%s". Write it as "[+-#~]name(Type parameter, ...) ReturnType", with $ '
+                            'after it for a static method and * for an abstract one.' % text)
+        parameters = ListBase()
+        if found.group('parameters').strip():
+            for number, part in enumerate(found.group('parameters').split(','), 1):
+                parameters.append(self.parameter(line, part.strip(), number, enumerations, datatypes))
+        return_type = (self.parameter(line, found.group('returns'), 0, enumerations, datatypes, 'return')
+                       if found.group('returns') else None)
+        return Operation(
+            id='%s.%s' % (info.name, found.group('name')), name=found.group('name'), parameters=parameters,
+            return_type=return_type, visibility=VISIBILITIES.get(found.group('visibility'), 'public'),
+            is_static=bool(found.group('static') or found.group('static_after')),
+            is_abstract=bool(found.group('abstract') or found.group('abstract_after')))
+
+    def attribute(self, info, line, text, enumerations, datatypes=()):
+        text = self.collections(text)
+        if GENERIC.search(text):
+            self.fail(line, 'generics (~T~) are not supported, except collections such as List~Type~: "%s"' % text)
+        if TYPE_WITH_ARGUMENTS.match(text):
+            self.fail(line, '"%s" looks like a method to Mermaid. Write the type without arguments and put the '
+                            'length in the metadata block (max_length, max_digits, decimal_places).' % text)
         found = MEMBER.match(text)
         if found is None:
             if re.match(r'^[+\-#~]?\s*\w+$', text):
@@ -441,9 +502,15 @@ class DiagramReader(object):
         for name, info in self.classes.items():
             if info.is_enumeration or info.is_datatype:
                 continue
-            attributes = [self.attribute(info, line, text, enumerations, datatypes) for line, text in info.members]
+            attributes, operations = [], Operations()
+            for line, text in info.members:
+                if self.is_method(text):
+                    operations.append(self.operation(info, line, text, enumerations, datatypes))
+                else:
+                    attributes.append(self.attribute(info, line, text, enumerations, datatypes))
             classe = Classe(id=name, name=name, is_abstract=info.is_abstract, documentation=info.note,
-                            stereotypes=Stereotypes([Stereotype(name=s) for s in info.stereotypes]))
+                            stereotypes=Stereotypes([Stereotype(name=s) for s in info.stereotypes]),
+                            operations=operations)
             for attribute in attributes:
                 classe.attributes.add(attribute)
             classes[name] = classe

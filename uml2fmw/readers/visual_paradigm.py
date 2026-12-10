@@ -7,8 +7,10 @@ Python 2 implementation of uml2fmw relied on.
 
 import logging
 
-from ..models import (Association, AssociationEnd, Attribute, Attributes, Classe, Generalization, Project,
-                      Stereotype, Stereotypes, TaggedValue, TaggedValues, parse_multiplicity)
+from ..containers import ListBase
+from ..models import (Association, AssociationEnd, Attribute, Attributes, Classe, Generalization, Operation,
+                      Operations, Parameter, Project, Stereotype, Stereotypes, TaggedValue, TaggedValues,
+                      parse_multiplicity)
 from ..models.relationships import MANY
 from ..utils import parse_bool
 
@@ -58,11 +60,11 @@ def _stereotypes(elements):
     return Stereotypes(Stereotype(id=e.get('Id') or e.get('Idref'), name=e.get('Name', '')) for e in elements)
 
 
-def _attribute_type(element):
-    """(type name, type id) of an attribute."""
-    if element.get('Type'):
-        return element.get('Type'), None
-    type_element = element.find('Type')
+def _attribute_type(element, tag='Type'):
+    """(type name, type id) of an attribute or parameter; ``tag`` is the child element that may hold the type."""
+    if element.get(tag):
+        return element.get(tag), None
+    type_element = element.find(tag)
     if type_element is not None:
         for child in type_element:
             if isinstance(child.tag, str) and (child.get('Name') or child.get('Idref')):
@@ -90,12 +92,57 @@ def _attribute(element):
     )
 
 
+def _parameter(element, number):
+    attrs = element.attrib
+    attr_type, type_id = _attribute_type(element)
+    lower, upper = parse_multiplicity(attrs.get('Multiplicity'))
+    return Parameter(name=attrs.get('Name') or 'arg%d' % number, attr_type=attr_type, type_id=type_id,
+                     lower=lower, upper=upper, documentation=attrs.get('Documentation_plain', ''))
+
+
+def _operation(element):
+    attrs = element.attrib
+    parameters = ListBase(_parameter(p, number) for number, p in enumerate(
+        (p for p in element.iter('Parameter') if p.get('Name') or p.get('Type') or p.find('Type') is not None), 1))
+    return_name, return_id = _attribute_type(element, 'ReturnType')
+    return_type = None
+    if return_name and return_name.lower() != 'void':
+        lower, upper = parse_multiplicity(attrs.get('ReturnTypeMultiplicity'))
+        return_type = Parameter(name='return', attr_type=return_name, type_id=return_id, lower=lower, upper=upper,
+                                direction='return')
+    return Operation(
+        id=attrs.get('Id') or attrs['Name'],
+        name=attrs['Name'],
+        parameters=parameters,
+        return_type=return_type,
+        visibility=attrs.get('Visibility', 'public'),
+        is_static=attrs.get('Scope') == 'classifier',
+        is_abstract=bool(parse_bool(attrs.get('Abstract', 'false'))),
+        documentation=attrs.get('Documentation_plain', ''),
+    )
+
+
+def _resolve_class_types(classes):
+    """Mark the parameter and return types that name a class of the model (the export gives only names or ids)."""
+    by_id = dict((c.id, c) for c in classes)
+    by_name = dict((c.name, c) for c in classes)
+    for classe in classes:
+        for operation in classe.operations:
+            for item in list(operation.parameters) + [operation.return_type]:
+                if item is None:
+                    continue
+                target = by_id.get(item.type_id) or by_name.get(item.attr_type)
+                if target is not None:
+                    item.type_id, item.type_kind = target.id, 'class'
+
+
 def _classe(element):
     attrs = element.attrib
     attributes = Attributes()
     for xml_attribute in element.iter('Attribute'):
         if xml_attribute.get('Name'):  # skip references (Idref only)
             attributes.add(_attribute(xml_attribute))
+    operations = Operations(_operation(o) for o in element.iter('Operation') if o.get('Name'))
 
     # Class tagged values are limited to the class' own <TaggedValues> element.
     xml_tagged_values = element.find('TaggedValues')
@@ -110,6 +157,7 @@ def _classe(element):
         stereotypes=_stereotypes(_own_descendants(element, 'Stereotype')),
         is_abstract=bool(parse_bool(attrs.get('Abstract', 'false'))),
         documentation=attrs.get('Documentation_plain', ''),
+        operations=operations,
     )
 
 
@@ -131,6 +179,7 @@ def read(root, path=None):
     classes = [_classe(e) for e in models.findall('Class') if e.get('Id')]
     if not classes:
         logger.info('No class found in the model.')
+    _resolve_class_types(classes)
 
     generalizations, associations = [], []
     container = models.find('ModelRelationshipContainer')

@@ -6,6 +6,7 @@ import logging
 from ..containers import DictBase
 from .attributes import Attributes
 from .base import Base
+from .operations import Operations
 from .stereotypes import Stereotypes
 from .tagged_values import TaggedValues
 
@@ -16,9 +17,10 @@ class Classe(Base):
     """A class of the model."""
 
     def __init__(self, id, name, attributes=None, tagged_values=None, stereotypes=None,
-                 is_abstract=False, documentation=''):
+                 is_abstract=False, documentation='', operations=None):
         super(Classe, self).__init__(id=id, name=name, documentation=documentation)
         self.attributes = attributes if attributes is not None else Attributes()
+        self.operations = operations if operations is not None else Operations()
         self.tagged_values = tagged_values if tagged_values is not None else TaggedValues()
         self.stereotypes = stereotypes if stereotypes is not None else Stereotypes()
         self.is_abstract = is_abstract
@@ -28,6 +30,7 @@ class Classe(Base):
     def __str__(self):
         text = 'Class "%s"' % self.name
         text += str(self.attributes)
+        text += str(self.operations)
         if self.children:
             text += '\n  Children:' + ''.join('\n    %s' % c.name for c in self.children)
         if self.parents:

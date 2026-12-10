@@ -40,4 +40,7 @@ class [[ model.name ]]([[ model.bases ]]):
 
     def __str__(self):
         return [[ model.str_body ]]
+[% for source in model.method_sources %]
+[[ source.rstrip() ]]
+[% endfor %]
 [% endfor %]

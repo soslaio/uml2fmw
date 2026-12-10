@@ -32,6 +32,7 @@ EA_XMI = os.path.join(FIXTURES, 'enterprise_architect.xmi')
 VP_XML = os.path.join(FIXTURES, 'visual_paradigm.xml')
 XMI1 = os.path.join(FIXTURES, 'argouml_xmi1.xmi')
 EDGE_XMI = os.path.join(FIXTURES, 'edge_cases.xmi')
+OPERATIONS_MD = os.path.join(FIXTURES, 'operations.md')
 EXAMPLES = sorted(f for f in os.listdir(EXAMPLES_DIR) if f.endswith(('.uml', '.xmi', '.xml')))
 CACHE_DIR = os.path.join(os.path.expanduser('~'), '.cache', 'uml2fmw-tests')
 
@@ -105,9 +106,9 @@ def generate(example, framework, output, frontend=None, options=None, diagram=No
     return generator
 
 
-def generate_codes(model, framework, output):
+def generate_codes(model, framework, output, frontend=None):
     """Like :func:`generate`, but returns ``(generator, {path: code})`` with the code of every generated file."""
-    generator = Generator(model, framework=framework, output_dir=str(output))
+    generator = Generator(model, framework=framework, output_dir=str(output), frontend=frontend)
     return generator, generator.generate()
 
 

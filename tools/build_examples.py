@@ -44,10 +44,13 @@ class A(object):
 
 
 class C(object):
-    """Class: C('Book', [attributes], parent='Work', abstract=False, doc='...', tags={...}, stereotypes=())."""
+    """Class: C('Book', [attributes], parent='Work', abstract=False, doc='...', tags={...}, stereotypes=()).
 
-    def __init__(self, name, attrs=(), parent=None, abstract=False, doc='', tags=None, stereotypes=()):
-        self.name, self.attrs, self.parent, self.abstract = name, list(attrs), parent, abstract
+    ``ops`` are operations, written only in the Visual Paradigm dialect: ``('confirm', [('by', 'String')], 'Boolean')``.
+    """
+
+    def __init__(self, name, attrs=(), parent=None, abstract=False, doc='', tags=None, stereotypes=(), ops=()):
+        self.name, self.attrs, self.parent, self.abstract, self.ops = name, list(attrs), parent, abstract, list(ops)
         self.doc, self.tags, self.stereotypes = doc, dict(tags or {}), tuple(stereotypes)
 
 
@@ -475,6 +478,14 @@ class VisualParadigm(object):
                            '</Attribute>\n' % (attribute_id, attribute.name, quoteattr(attribute.type),
                                                '' if attribute.default is None
                                                else ' InitialValue=%s' % quoteattr(str(attribute.default)), body))
+            for name, parameters, returns in cls.ops:
+                operation_id = 'o_%s_%s' % (cls.name, name)
+                out.append('        <Operation Id="%s" Name="%s" ReturnType=%s Visibility="public">\n'
+                           '          <ModelChildren>\n' % (operation_id, name, quoteattr(returns or 'void')))
+                for parameter, type_name in parameters:
+                    out.append('            <Parameter Id="%s_%s" Name="%s" Type=%s/>\n'
+                               % (operation_id, parameter, parameter, quoteattr(type_name)))
+                out.append('          </ModelChildren>\n        </Operation>\n')
             out.append('      </ModelChildren>\n    </Class>\n')
         out.append('    <ModelRelationshipContainer Id="mrc_root" Name="relationships">\n      <ModelChildren>\n')
         generalizations = [c for c in model.classes if c.parent]
@@ -822,7 +833,8 @@ EXAMPLES = [
                           A('notes', 'String(200)', tags={'nullable': True})], tags={'tablename': 'order_line'}),
           C('Reservation', [A('id', 'Integer', tags={'primary_key': True}), A('guestName', 'String(100)'),
                             A('phone', 'String(20)'), A('reservedFor', 'DateTime'), A('people', 'Integer')],
-            stereotypes=['view_class'], tags={'title': 'Reservations'}),
+            stereotypes=['view_class'], tags={'title': 'Reservations'},
+            ops=[('confirm', [('by', 'String')], 'Boolean')]),
       ],
       relations=[
           R(('MenuItem', '', '0..*'), ('Category', 'category', '1')),
@@ -961,6 +973,18 @@ EXAMPLES = [
 
 
 # =================================================================== index
+def mermaid_operation(operation):
+    """Mermaid line of an operation: ``+lateFee(Integer days) Real``."""
+    def typed(parameter, name=''):
+        text = ' '.join(part for part in ((parameter.attr_type or '').split('(')[0], name) if part)
+        return text + ('' if parameter.multiplicity == '1' else ' [%s]' % parameter.multiplicity)
+    visibility = {'public': '+', 'private': '-', 'protected': '#', 'package': '~'}.get(operation.visibility, '+')
+    line = '%s%s(%s)%s%s' % (visibility, operation.name,
+                             ', '.join(typed(p, p.name) for p in operation.parameters),
+                             '$' if operation.is_static else '', '*' if operation.is_abstract else '')
+    return line + (' ' + typed(operation.return_type) if operation.return_type is not None else '')
+
+
 def mermaid(project):
     """Mermaid class diagram of a project, as read by uml2fmw."""
     lines = ['classDiagram']
@@ -977,6 +1001,7 @@ def mermaid(project):
             multiplicity = '' if attribute.multiplicity == '1' else ' [%s]' % attribute.multiplicity
             type_name = (attribute.attr_type or '').split('(')[0]
             lines.append('        +%s %s%s' % (type_name, attribute.name, multiplicity))
+        lines.extend('        ' + mermaid_operation(operation) for operation in classe.operations)
         lines.append('    }')
     for classe in project.classes:
         for parent in classe.parents:
@@ -1069,6 +1094,7 @@ def markdown_model(project):
             entry = description(attribute, extra)
             if entry:
                 entries[attribute.name] = entry
+        lines.extend('        ' + mermaid_operation(operation) for operation in classe.operations)
         lines.append('    }')
         entry = description(classe)
         if entries:

@@ -6,7 +6,7 @@ exports of the usual tools (Eclipse Papyrus / Eclipse UML2 ``.uml`` files,
 Enterprise Architect, MagicDraw/Cameo, StarUML, Visual Paradigm's XMI export).
 Only the parts of the model needed to generate code are read:
 
-* classes (``uml:Class``) with their attributes (``ownedAttribute``),
+* classes (``uml:Class``) with their attributes (``ownedAttribute``) and operations (``ownedOperation``),
   generalizations, abstractness and comments;
 * binary associations (``uml:Association``), with multiplicities,
   navigability, role names and aggregation kind;
@@ -26,8 +26,10 @@ import os
 import re
 from collections import defaultdict
 
+from ..containers import ListBase
 from ..models import (Association, AssociationEnd, Attribute, Attributes, Classe, Enumeration, EnumerationLiteral,
-                      Generalization, Project, Stereotype, Stereotypes, TaggedValue, TaggedValues)
+                      Generalization, Operation, Operations, Parameter, Project, Stereotype, Stereotypes, TaggedValue,
+                      TaggedValues)
 from ..models.relationships import MANY
 from ..utils import parse_bool, snake_case
 
@@ -347,6 +349,8 @@ class XmiReader(object):
             if prop.get('association') or prop_id in self.member_ends:
                 continue
             attributes.add(self._attribute(prop))
+        operations = Operations(self._operation(operation) for operation in _children(element, 'ownedOperation')
+                                if operation.get('name'))
         return Classe(
             id=class_id,
             name=element.get('name', ''),
@@ -355,6 +359,7 @@ class XmiReader(object):
             stereotypes=self._stereotypes_of(class_id),
             is_abstract=bool(parse_bool(element.get('isAbstract', 'false'))),
             documentation=self._documentation_of(class_id),
+            operations=operations,
         )
 
     def _generalizations(self, element):
@@ -370,6 +375,32 @@ class XmiReader(object):
                     for lit in _children(element, 'ownedLiteral') if lit.get('name')]
         enum_id = xmi_attr(element, 'id')
         return Enumeration(enum_id, element.get('name', ''), literals, documentation=self._documentation_of(enum_id))
+
+    # ------------------------------------------------------------- operations
+    def _operation(self, element):
+        operation_id = xmi_attr(element, 'id') or element.get('name')
+        parameters, return_type = ListBase(), None
+        for number, parameter in enumerate(_children(element, 'ownedParameter'), 1):
+            direction = parameter.get('direction', 'in')
+            type_name, type_id, type_kind = self._type_of(parameter)
+            lower, upper = self._multiplicity(parameter)
+            item = Parameter(name=parameter.get('name') or ('return' if direction == 'return' else 'arg%d' % number),
+                             attr_type=type_name, type_id=type_id, type_kind=type_kind, lower=lower, upper=upper,
+                             direction=direction)
+            if direction == 'return':
+                return_type = return_type or item
+            else:
+                parameters.append(item)
+        return Operation(
+            id=operation_id,
+            name=element.get('name'),
+            parameters=parameters,
+            return_type=return_type,
+            visibility=element.get('visibility', 'public'),
+            is_static=bool(parse_bool(element.get('isStatic', 'false'))),
+            is_abstract=bool(parse_bool(element.get('isAbstract', 'false'))),
+            documentation=self._documentation_of(operation_id),
+        )
 
     # ------------------------------------------------------------- attributes
     def _attribute(self, prop):

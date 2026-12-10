@@ -88,6 +88,19 @@ def java_doc(text, indent=''):
                                                    for line in lines), indent)
 
 
+def java_type_of(type_ref):
+    """Java type of a parameter or return value of a method (collections are ``List`` of the boxed type)."""
+    if type_ref.kind == 'field':
+        name = JAVA_TYPES.get(type_ref.field_class, 'Object')
+    elif type_ref.kind == 'model':
+        name = type_ref.entity.java_name
+    elif type_ref.kind == 'choices':
+        name = type_ref.choices.java_name
+    else:
+        name = 'Object'
+    return 'List<%s>' % name if type_ref.many else name
+
+
 def quote(name):
     return '"%s"' % name
 
@@ -415,6 +428,24 @@ class SpringEntity(ApiEntity):
         return blocks
 
     @property
+    def method_sources(self):
+        """Source of the not-implemented methods of the operations of the class (see mapping/operations.py)."""
+        sources = []
+        for method in self.methods:
+            arguments = ', '.join('%s %s' % (java_type_of(a.type), a.java_name) for a in method.arguments)
+            returns = java_type_of(method.returns) if method.returns is not None else 'void'
+            message = java_string('%s.%s is not implemented yet' % (self.name, method.java_name))
+            lines = []
+            if method.documentation:
+                lines.append(java_doc(method.documentation, '    '))
+            lines += ['    public %s%s %s(%s) {' % ('static ' if method.is_static else '', returns,
+                                                    method.java_name, arguments),
+                      '        throw new UnsupportedOperationException(%s);' % message,
+                      '    }']
+            sources.append('\n'.join(lines))
+        return sources
+
+    @property
     def accessors(self):
         """(type, capitalized name, attribute) of the getters/setters."""
         result = []
@@ -490,6 +521,7 @@ class SpringEntity(ApiEntity):
         """Imports of the entity class."""
         text = '\n'.join(line for block in self.attribute_blocks for line in block)
         text += ' '.join(t for t, _, _ in self.accessors) + ' '.join(f.auto_timestamp for f in self.timestamp_fields)
+        text += ' '.join(self.method_sources)
         names = []
         for name, module in (('BigDecimal', 'java.math.BigDecimal'), ('Duration', 'java.time.Duration'),
                              ('LocalDate', 'java.time.LocalDate'), ('LocalDateTime', 'java.time.LocalDateTime'),

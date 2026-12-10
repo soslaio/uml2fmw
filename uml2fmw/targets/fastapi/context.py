@@ -21,7 +21,7 @@ objects as ``{pk, label}`` references).
 import keyword
 
 from ...mapping.api import DEFAULT_LENGTHS, ON_DELETE_SQL, POSITIVE_FIELDS, ApiEntity, ApiField, ApiSchema
-from ...mapping.python import docstring, py_literal
+from ...mapping.python import docstring, method_source, py_literal
 from ...mapping.schema import Choices, Default, format_literal, pluralize
 from ...utils import pascal_case
 
@@ -292,6 +292,25 @@ class FastApiEntity(ApiEntity):
     def docstring(self):
         return docstring(self.classe.documentation)
 
+    @property
+    def method_sources(self):
+        """Source of the not-implemented methods of the operations of the class and of its abstract ancestors.
+
+        Abstract classes have no model of their own (their columns are copied into the concrete classes, see
+        ``table_fields``), so their methods are copied too, except those the class redefines. A concrete parent
+        already has the methods of its own abstract ancestors, which this class inherits from it.
+        """
+        seen = set(method.name for method in self.methods)
+        methods, pending = [], list(self.parents)
+        while pending:
+            parent = pending.pop(0)
+            if parent.is_abstract:
+                methods = [m for m in parent.methods if m.name not in seen] + methods
+                seen.update(m.name for m in parent.methods)
+                pending.extend(parent.parents)
+        return [method_source(self.name, method, lambda choices: 'enums.' + choices.name)[0]
+                for method in methods + list(self.methods)]
+
     # ---------------------------------------------------------- hierarchy/pk
     @property
     def pk_python_type(self):
@@ -431,7 +450,7 @@ class FastApiApp(ApiSchema):
         """Standard modules used by models.py ('datetime' is always used by utcnow())."""
         sources = []
         for model in self.concrete_models:
-            sources += model.association_tables + model.body_lines
+            sources += model.association_tables + model.body_lines + model.method_sources
         return ['datetime'] + self._used(sources, ['decimal', 'typing', 'uuid'])
 
     @property

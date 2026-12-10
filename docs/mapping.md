@@ -172,6 +172,48 @@ Other cases:
   `EndRelationshipToMetaModelElement` and is named after the association; without multiplicities it is a required
   `ForeignKey` in the source class.
 
+## Operations
+
+The operations (methods) of a class become methods of its generated model class, in Django, FastAPI and Spring
+Boot. They are read from XMI (`ownedOperation`), Visual Paradigm (`Operation`) and Mermaid diagrams
+([syntax](usage.md#markdown-with-mermaid-class-diagrams)). The generator does not know what an operation does, so each
+method only raises an error when it is called (`NotImplementedError` in Python, `UnsupportedOperationException` in
+Java) with the message `<Class>.<method> is not implemented yet`. It is a starting point: write the body in the
+generated class.
+
+**Generating the application again deletes the folder, and with it the code you wrote in these methods.** Copy it
+elsewhere (or into version control) before generating again.
+
+| Operation | Generated method |
+| --- | --- |
+| Name `lateFee` / `late_fee` | `late_fee` in Python, `lateFee` in Java (reserved words get a trailing `_`) |
+| Parameters `(days: Integer)` | `days: int` in Python, `Integer days` in Java; a parameter without a type is `typing.Any` / `Object` |
+| Return type `Real` | `-> float` / `Double`; no return type (or `void`) is `-> None` / `void` |
+| Multiplicity `*` of a parameter or of the result | `list[...]` in Python, `List<...>` in Java |
+| Type that is a class or an enumeration of the model | The generated model (written as a string in Python) or enum |
+| Unknown type | `typing.Any` / `Object`, with a warning |
+| Documentation | Docstring / Javadoc |
+| Static | `@staticmethod` / `static` |
+| Abstract | An ordinary method that raises the same error: the class can still be instantiated |
+
+Types follow [the table of attribute types](#types). Methods are only in the model classes: they are not endpoints of
+the API, they do not appear in the pages, the admin site or the React interface, and they do not change the database.
+
+An operation is **not generated** (with a warning that names the class and the operation) when it would replace
+something the generated code depends on, so the application keeps working. The three frameworks skip the same ones:
+
+* names of methods of the framework (`save`, `delete`, `clean`, `full_clean`, `get_absolute_url`,
+  `get_<field>_display`... for Django) and of `java.lang.Object` (`toString`, `equals`, `hashCode`...) or of the
+  generated entities (`primaryKey`);
+* names of a field, of its `<field>_id` column or of the reverse accessor of a relationship;
+* special names (`__init__`...) and names that have no letters or digits;
+* every operation with the name of one already generated in the class (overloads);
+* an operation that redefines a method of a parent class with other parameters or another return type (the same
+  signature is a valid override).
+
+Getters and setters of the attributes of the class (`getTitle()`, `setTitle(title)`) are skipped **without a
+warning** (only visible with `-v`): UML tools often add them to every attribute and the generator already writes them.
+
 ## Mermaid class diagrams
 
 What the reader of Markdown files ([usage.md](usage.md#markdown-with-mermaid-class-diagrams)) makes of each element.

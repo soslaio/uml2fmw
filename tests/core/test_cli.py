@@ -154,6 +154,6 @@ def test_cli_rejects_diagram_with_an_xmi_model(tmp_path, caplog):
 
 def test_cli_unsupported_diagram_syntax_exits_with_the_line(tmp_path, caplog):
     path = tmp_path / 'bad.md'
-    path.write_text('```mermaid\nclassDiagram\n  class A {\n    +save()\n  }\n```\n', encoding='utf-8')
+    path.write_text('```mermaid\nclassDiagram\n  class A {\n    title\n  }\n```\n', encoding='utf-8')
     assert main([str(path), '-o', str(tmp_path / 'out')]) == 2
-    assert '"bad.md", line 4: methods are not supported' in caplog.text
+    assert '"bad.md", line 4: attribute "title" has no type' in caplog.text

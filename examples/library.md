@@ -42,6 +42,8 @@ classDiagram
         +Genre genre
         +Date published [0..1]
         +int pages [0..1]
+        +nextCode()$ String
+        +getTitle() String
     }
     Person <|-- Author
     Author "1..*" --> "*" Book : books
@@ -88,6 +90,7 @@ classDiagram
         +Date lentOn
         +Date returnedOn [0..1]
         +Status status
+        +lateFee(int days) float
     }
     class Status {
         <<enumeration>>

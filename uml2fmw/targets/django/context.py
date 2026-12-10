@@ -7,7 +7,7 @@ scaffold; the templates only deal with layout.
 
 import secrets
 
-from ...mapping.python import docstring, py_literal
+from ...mapping.python import docstring, method_source, py_literal
 from ...mapping.schema import Choices, Default, Entity, Field, Schema, format_literal
 from ...utils import pascal_case
 
@@ -108,6 +108,16 @@ class DjangoModel(Entity):
         return docstring(self.classe.documentation)
 
     @property
+    def method_sources(self):
+        """Source of the not-implemented methods of the operations of the class (see mapping/operations.py)."""
+        return [method_source(self.name, method)[0] for method in self.methods]
+
+    @property
+    def method_modules(self):
+        """Standard modules the type hints of those methods need."""
+        return set().union(*[method_source(self.name, method)[1] for method in self.methods])
+
+    @property
     def url_path(self):
         return self.snake_name.replace('_', '-')
 
@@ -204,6 +214,7 @@ class DjangoApp(Schema):
                     module = default_source(field.default)[1]
                     if module:
                         modules.add(module)
+            modules |= model.method_modules
         return modules
 
     @property

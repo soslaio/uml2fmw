@@ -216,6 +216,11 @@
         </Attribute>
         <Attribute Id="a_Reservation_people" Name="people" Type="Integer" Visibility="private">
         </Attribute>
+        <Operation Id="o_Reservation_confirm" Name="confirm" ReturnType="Boolean" Visibility="public">
+          <ModelChildren>
+            <Parameter Id="o_Reservation_confirm_by" Name="by" Type="String"/>
+          </ModelChildren>
+        </Operation>
       </ModelChildren>
     </Class>
     <ModelRelationshipContainer Id="mrc_root" Name="relationships">

@@ -53,6 +53,10 @@ import [[ module ]];
         return get[[ model.pk_capitalized ]]();
     }
 [% endif %]
+[% for source in model.method_sources %]
+
+[[ source ]]
+[% endfor %]
 
     @Override
     public String toString() {

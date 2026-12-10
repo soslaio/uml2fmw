@@ -13,6 +13,25 @@ for users. ``python tools/release.py X.Y.Z`` prepares a release: it renames *Unr
 Unreleased
 ----------
 
+Added
+~~~~~
+- The operations (methods) of a UML class become methods of the generated model class in Django, FastAPI and Spring
+  Boot, with typed parameters and return values, ``static`` support and the documentation as docstring/Javadoc. Each
+  method only raises ``NotImplementedError`` (Python) or ``UnsupportedOperationException`` (Java) saying that it is not
+  implemented yet, so you write the body. Operations that would replace something the application needs (``save``,
+  ``toString``, a field name, an overload...) are skipped with a warning, and getters/setters of attributes are
+  skipped silently. Generating again replaces the folder and the code you wrote in the methods: see
+  ``docs/mapping.md#operations``.
+- Mermaid diagrams accept methods (``+lateFee(Integer days) Real``, ``$`` for static, ``*`` for abstract).
+- Mermaid collections such as ``List~Word~``, ``Set~Word~`` or ``Collection~Word~`` are read as a many-valued type in
+  attributes, parameters and return values (``+listWords() List~Word~``). Other generics are still rejected.
+
+Changed
+~~~~~~~
+- Operations in XMI and Visual Paradigm models, which used to be ignored, now generate methods.
+- A method in a Mermaid class no longer makes reading the model fail. Generics in a method (``~T~``) are still
+  rejected, with the line.
+
 0.8.0 (2026-12-10)
 ------------------
 

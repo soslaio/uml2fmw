@@ -282,10 +282,13 @@ def test_dotted_relations_are_ignored_with_a_warning(line, caplog):
 
 
 @pytest.mark.parametrize('body, message', [
-    ('class A {\n  +save()\n}', r'line 4: methods are not supported: "\+save\(\)"'),
+    ('class A {\n  +setTags(Map~String,Integer~ tags)\n}', r'line 4: generics'),
+    ('class A {\n  +save(\n}', r'line 4: not a method: "\+save\("'),
+    ('class A {\n  +add(Type a b)\n}', r'line 4: invalid parameter "Type a b"'),
+    ('class A {\n  +add(Type a,)\n}', r'line 4: invalid parameter ""'),
     ('class A {\n  +String(50) title\n}', r'line 4: .*max_length'),
     ('class A {\n  +Numeric(10, 2) price\n}', r'line 4: .*max_digits'),
-    ('class A {\n  +List~int~ values\n}', r'line 4: generics'),
+    ('class A {\n  +Map~String,int~ values\n}', r'line 4: generics'),
     ('class Square~Shape~', r'line 3: generic classes'),
     ('namespace Sales {\n  class A\n}', r'line 3: namespaces are not supported'),
     ('class A {\n  title\n}', r'line 4: attribute "title" has no type; write it as "Type title"'),
@@ -302,7 +305,7 @@ def test_unsupported_syntax_is_an_error_naming_the_line(body, message):
 
 def test_error_names_the_file(tmp_path):
     path = tmp_path / 'model.md'
-    path.write_text(diagram('class A {\n  +save()\n}'))
+    path.write_text(diagram('class A {\n  title\n}'))
     with pytest.raises(MermaidError, match='"model.md", line 4'):
         mermaid.read(path.read_text(), str(path))
 

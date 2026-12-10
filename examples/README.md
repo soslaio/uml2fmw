@@ -691,11 +691,14 @@ classDiagram
         +Integer pages [0..1]
         +Decimal price
         +String keywords [0..*]
+        +nextCode()$ String
+        +getTitle()
     }
     class Loan {
         +Date borrowedOn
         +Date dueOn
         +Date returnedOn [0..1]
+        +lateFee(Integer days) Real
     }
     class Member {
         +String cardNumber
@@ -844,6 +847,7 @@ classDiagram
         +String phone
         +DateTime reservedFor
         +Integer people
+        +confirm(String by) Boolean
     }
     MenuItem "0..*" --> "1" Category : category
     CustomerOrder "0..*" --> "1" DiningTable : table

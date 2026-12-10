@@ -15,7 +15,7 @@ class ${choices.name}(models.TextChoices):<tal:d condition="choices.docstring">
 class ${model.name}(${model.bases}):<tal:d condition="model.docstring">
     ${structure: model.docstring}
 </tal:d><tal:f repeat="field model.fields">
-    ${structure: field.source}</tal:f><tal:p condition="not (model.fields or model.meta or model.str_body or model.docstring)">
+    ${structure: field.source}</tal:f><tal:p condition="not (model.fields or model.meta or model.str_body or model.docstring or model.methods)">
     pass</tal:p>
 <tal:meta condition="model.meta">
     class Meta:<tal:o repeat="option model.meta">
@@ -23,4 +23,4 @@ class ${model.name}(${model.bases}):<tal:d condition="model.docstring">
 </tal:meta><tal:s condition="model.str_body">
     def __str__(self):
         return ${structure: model.str_body}
-</tal:s></tal:m>
+</tal:s><tal:x repeat="source model.method_sources">${structure: source}</tal:x></tal:m>

@@ -365,6 +365,7 @@ class Entity(object):
         self.is_abstract = False
         self.str_field = None      # Name of the field representing the object (None: inherited or fallback)
         self.str_is_fallback = False
+        self.methods = []          # Operations of the class that become methods (see mapping/operations.py)
         self.schema = None
 
     def __repr__(self):
@@ -554,6 +555,9 @@ class Schema(object):
         for model in self.models:
             self._meta(model)
             self._str(model)
+        from .operations import plan_methods
+        for model in self.models:  # parents come first: a child class compares its methods with theirs
+            model.methods = plan_methods(model)
         from .security import AccessControl
         self.access = AccessControl(self)
 
