@@ -12,6 +12,9 @@ for users. A release renames *Unreleased* to ``X.Y.Z (YYYY-MM-DD)`` and pushes t
 Unreleased
 ----------
 
+0.7.0 (2026-12-10)
+------------------
+
 Added
 ~~~~~
 - Markdown files with Mermaid class diagrams are accepted as models (``uml2fmw README.md``): classes, attributes,
