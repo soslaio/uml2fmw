@@ -1,27 +1,6 @@
-# Framework generated when none is given on the command line.
+# Framework generated when none is given on the command line. The frameworks, their frontends and their options are
+# declared by the targets (uml2fmw/targets).
 default_framework: pyramid
-
-# Scaffold (folder inside 'scaffolds') used for each framework. Frameworks without a
-# template system of their own (APIs) can be combined with a frontend.
-frameworks:
-  pyramid:
-    scaffold: pyramid
-  django:
-    scaffold: django
-  fastapi:
-    scaffold: fastapi
-    frontends: [react]
-    default_frontend: react
-  spring:
-    scaffold: spring_boot
-    frontends: [react]
-    default_frontend: react
-
-# Frontends: scaffold and folder (inside the application) where it is generated.
-frontends:
-  react:
-    scaffold: react
-    folder: frontend
 
 # Template engine used for each template file extension (the extension is removed after rendering).
 template_engines:

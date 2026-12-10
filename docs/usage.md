@@ -33,8 +33,8 @@ folder has twelve more models of different kinds of systems.
 
 ```
 uml2fmw MODEL_FILE [--framework {django,fastapi,pyramid,spring}] [--frontend {react,none}]
-                   [--java-package PACKAGE] [--output DIR] [--force] [--compile] [--show-code] [--show-object]
-                   [-v | -q] [--version]
+                   [--output DIR] [--force] [--compile] [--show-code] [--show-object] [-v | -q] [--version]
+                   [--java-package PACKAGE]
 ```
 
 | Option | Description |
@@ -42,7 +42,7 @@ uml2fmw MODEL_FILE [--framework {django,fastapi,pyramid,spring}] [--frontend {re
 | `MODEL_FILE` | UML model: XMI 2.x (`.xmi`, `.uml`, `.xml`) or Visual Paradigm XML export. The format is detected from the content |
 | `-f`, `--framework` | `django`, `fastapi`, `spring` (Spring Boot) or `pyramid`. Default: `default_framework` in `uml2fmw/config.yml` (`pyramid`, for compatibility) |
 | `--frontend` | For the API frameworks (`fastapi`, `spring`): `react` (default) or `none` (API only) |
-| `--java-package` | Java package of the `spring` application, e.g. `org.acme.library`. Default: `com.example.<package>` |
+| `--java-package` | Only for `spring`: Java package of the application, e.g. `org.acme.library`. Default: `com.example.<package>` |
 | `-o`, `--output DIR` | Folder where the application folder is created. Default: `./generated` |
 | `--force` | Replace the application folder even if it wasn't created by uml2fmw |
 | `--compile` | Check the syntax of the generated Python files |
@@ -117,13 +117,41 @@ folder:
 
 ## Configuration
 
-`uml2fmw/config.yml` sets the default framework, the scaffold folder of each framework and frontend, and the template
-engine of each template extension (`.u2p`: Chameleon, `.j2`: Jinja2 with `[[ ]]`/`[% %]` delimiters). Adding a
-framework means adding a scaffold folder under `uml2fmw/scaffolds/`, registering it there and, usually, a module in
-`uml2fmw/frameworks/` that prepares the template variables (see `django.py` and `fastapi.py`, both based on the
-framework-independent schema of `schema.py`; `api.py` adds the REST API contract shared by FastAPI and Spring Boot,
-and `security.py` the roles and permissions). Options of the command line that only concern one framework reach it
-as `options` (e.g. `java_package`).
+`uml2fmw/config.yml` sets the default framework, the template engine of each template extension (`.u2p`: Chameleon,
+`.j2`: Jinja2 with `[[ ]]`/`[% %]` delimiters) and the package placeholder. The frameworks and the frontend are
+*targets*, one folder each under `uml2fmw/targets/`:
+
+```
+uml2fmw/targets/<name>/
+  __init__.py   TARGET = Target(...): what the target declares about itself
+  context.py    prepares the template variables from the model
+  scaffold/     the project templates
+```
+
+Adding a framework means adding that folder and registering `TARGET` in `uml2fmw/targets/__init__.py`. The
+declaration (`uml2fmw/targets/base.py`) has:
+
+| Field | Meaning |
+| --- | --- |
+| `name`, `kind` | The name used on the command line, and `framework` or `frontend` |
+| `context` | Function that returns the template variables: `context(project, **options)` for a framework, `context(project, framework_context, **options)` for a frontend (React reads the API of the framework it is generated with) |
+| `frontends`, `default_frontend` | Frameworks only: the frontends they accept (`--frontend`) and the one used by default |
+| `folder` | Frontends only: the folder of the application where it is generated (default: its name) |
+| `options` | Command line options that only concern this target (below) |
+
+A target keeps to its own folder: it translates the framework-independent decisions of `uml2fmw/mapping/` (see
+`django` and `fastapi`, both based on the schema of `mapping/schema.py`; `mapping/api.py` adds the REST API contract
+shared by FastAPI and Spring Boot, and `mapping/security.py` the roles and permissions) and never imports another
+target.
+
+### Options of one target
+
+A target declares its options with `Option(flag, dest, help, metavar)`: `spring` declares `--java-package`. The
+command line lists them in a group named after the target (`uml2fmw --help`), and `context` receives them as keyword
+arguments named `dest` (`java_package`), only when given. Giving the option of a target that is not being generated
+(`--framework django --java-package org.acme`) is an error (exit code `2`) instead of being ignored; the Python API
+(`Generator(options={...})`) applies the same rule. The target validates the values (an invalid Java package is
+also exit code `2`).
 
 Scaffold file and folder names may contain placeholders: `+package+` (the package name), tokens of the framework's
 `file_expansions` that render one file per item (`routers/+model+.py` -> `routers/book.py`...; Spring Boot uses

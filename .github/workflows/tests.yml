@@ -1,4 +1,4 @@
-# Tests of the generator itself (the workflows under uml2fmw/scaffolds belong to the generated applications).
+# Tests of the generator itself (the workflows under uml2fmw/targets/*/scaffold belong to the generated applications).
 #
 # fast: lint and the unit tests on every supported Python version (see requires-python in pyproject.toml).
 # full: the whole suite on Python 3.12, which generates every example and runs the generated applications
@@ -71,7 +71,7 @@ jobs:
           path: |
             ~/.cache/uml2fmw-tests
             ~/.m2/repository
-          key: full-${{ runner.os }}-${{ hashFiles('uml2fmw/scaffolds/react/package.json.j2', 'uml2fmw/scaffolds/spring_boot/backend/pom.xml.j2', 'tests/test_examples.py') }}
+          key: full-${{ runner.os }}-${{ hashFiles('uml2fmw/targets/react/scaffold/package.json.j2', 'uml2fmw/targets/spring/scaffold/backend/pom.xml.j2', 'tests/targets/react/test_react_examples.py', 'tests/support.py') }}
           restore-keys: full-${{ runner.os }}-
       - run: pip install -e ".[testing,pyramid]" flake8
       - name: Lint

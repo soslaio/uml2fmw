@@ -1,7 +1,7 @@
 # UML mapping
 
 How uml2fmw translates a UML class model into code. The decisions (field types, keys, relationships, names) are
-taken once, in `uml2fmw/frameworks/schema.py`, and shared by the Django, FastAPI and Spring Boot generators; the
+taken once, in `uml2fmw/mapping/schema.py`, and shared by the Django, FastAPI and Spring Boot generators; the
 sections [FastAPI](#fastapi-sqlalchemy--pydantic), [Spring Boot](#spring-boot-jpa--flyway) and [React](#react)
 describe how that schema is rendered there. The Pyramid scaffold has its own, older rules (see
 [frameworks/pyramid.md](frameworks/pyramid.md)); it shares the access control tags.
@@ -181,7 +181,7 @@ described in [frameworks/django.md](frameworks/django.md).
 ## FastAPI (SQLAlchemy + Pydantic)
 
 `uml2fmw MODEL --framework fastapi` renders the same schema with SQLAlchemy 2.0 and Pydantic v2
-(`uml2fmw/frameworks/fastapi.py`). The generated project is described in
+(`uml2fmw/targets/fastapi/context.py`). The generated project is described in
 [frameworks/fastapi-react.md](frameworks/fastapi-react.md).
 
 | Schema | SQLAlchemy (`backend/app/models.py`) |
@@ -227,7 +227,7 @@ referenced by others...).
 ## Spring Boot (JPA + Flyway)
 
 `uml2fmw MODEL --framework spring` renders the same schema as a Spring Boot 4 application in Java 21
-(`uml2fmw/frameworks/spring.py`), with the same REST API as FastAPI (so the same React frontend). The generated
+(`uml2fmw/targets/spring/context.py`), with the same REST API as FastAPI (so the same React frontend). The generated
 project is described in [frameworks/spring-boot.md](frameworks/spring-boot.md).
 
 | Schema | Java / JPA |

@@ -32,11 +32,11 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-# Needed by the tests that run the generated applications (tests/test_examples.py). Tests whose tools are missing
+# Needed by the tests that run the generated applications (tests/targets/*/test_*_examples.py). Tests whose tools are missing
 # (Node.js, a JDK, Pyramid, pgserver) are skipped.
 testing = [
     "pytest",
-    # Same range as the Django scaffold (uml2fmw/scaffolds/django/requirements.txt.u2p): the tests must run the
+    # Same range as the Django scaffold (uml2fmw/targets/django/scaffold/requirements.txt.u2p): the tests must run the
     # generated applications on the Django versions users get. Change both together.
     "django>=4.2,<6.0",
     "dj-database-url",
@@ -51,7 +51,7 @@ testing = [
     "psycopg[binary]",
 ]
 pyramid = [
-    # Same range as the Pyramid scaffold (uml2fmw/scaffolds/pyramid/setup.py.u2p). Change both together.
+    # Same range as the Pyramid scaffold (uml2fmw/targets/pyramid/scaffold/setup.py.u2p). Change both together.
     "pyramid>=2.0,<3",
     "pyramid_jinja2",
     "pyramid_tm",

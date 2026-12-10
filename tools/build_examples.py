@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES_DIR = os.path.join(ROOT, 'examples')
 sys.path.insert(0, ROOT)
 
-from uml2fmw.frameworks.schema import Schema  # noqa: E402
+from uml2fmw.mapping.schema import Schema  # noqa: E402
 from uml2fmw.readers import load_project  # noqa: E402
 
 UML_TYPES = ('String', 'Integer', 'Boolean', 'Real', 'UnlimitedNatural')

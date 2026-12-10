@@ -8,10 +8,13 @@ import sys
 from . import __version__
 from .generator import Generator, GeneratorError, available_frameworks, available_frontends
 from .readers import UnsupportedFormatError, UnsupportedXmiError
+from .targets import TARGETS
 
 logger = logging.getLogger('uml2fmw')
 
 LOG_FORMAT = '%(asctime)s %(name)-28s %(levelname)-7s %(message)s'
+# Namespace attributes of the options declared by the targets: they cannot clash with the general options.
+OPTION_PREFIX = 'target_option:'
 
 
 def build_parser():
@@ -26,8 +29,6 @@ def build_parser():
     parser.add_argument('--frontend', choices=available_frontends(),
                         help='Frontend generated with API frameworks such as fastapi (default: react; '
                              '"none" generates only the API).')
-    parser.add_argument('--java-package', metavar='PACKAGE',
-                        help='Java package of the spring framework (default: com.example.<project>).')
     parser.add_argument('-o', '--output', default='generated', metavar='DIR',
                         help='Directory where the application folder is created (default: ./generated).')
     parser.add_argument('--force', action='store_true',
@@ -40,7 +41,20 @@ def build_parser():
     verbosity.add_argument('-v', '--verbose', action='store_true', help='Show debug messages.')
     verbosity.add_argument('-q', '--quiet', action='store_true', help='Only show warnings and errors.')
     parser.add_argument('--version', action='version', version='%(prog)s ' + __version__)
+    for target in TARGETS.values():
+        if target.options:  # each target declares its own options; they are only accepted with that target
+            group = parser.add_argument_group('%s options' % target.name,
+                                              'Only for --%s %s.' % (target.kind, target.name))
+            for option in target.options:
+                group.add_argument(option.flag, dest=OPTION_PREFIX + option.dest, default=None,
+                                   metavar=option.metavar or option.dest.upper(), help=option.help)
     return parser
+
+
+def target_options(args):
+    """The options of the targets given on the command line: ``{name: value}``."""
+    return {name[len(OPTION_PREFIX):]: value for name, value in vars(args).items()
+            if name.startswith(OPTION_PREFIX) and value is not None}
 
 
 def compile_files(genfiles_and_codes):
@@ -60,9 +74,8 @@ def compile_files(genfiles_and_codes):
 
 def run(args):
     logger.info('Reading "%s".', args.model_file)
-    options = {'java_package': args.java_package} if args.java_package else {}
     generator = Generator(args.model_file, framework=args.framework, output_dir=args.output, force=args.force,
-                          frontend=args.frontend, options=options)
+                          frontend=args.frontend, options=target_options(args))
     project = generator.project
     logger.info('%s model "%s": %d classes, %d associations, %d enumerations.', project.source_format,
                 project.name, len(project.classes), len(project.associations), len(project.enumerations))

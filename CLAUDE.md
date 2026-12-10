@@ -17,10 +17,12 @@ The generator itself is Python 3.12+, tested on 3.12 to 3.15 (dependencies: cham
 ```bash
 pip install -e ".[testing]"                 # dev install (add ,pyramid,postgres for those tests)
 UML2FMW_TEST_POSTGRES_URL=postgresql://postgres:secret@localhost:5432/postgres \
-  pytest tests/test_examples.py -k postgresql   # PostgreSQL tests on an existing server (see below)
+  pytest tests -k postgresql                  # PostgreSQL tests on an existing server (see below)
 pytest -m "not slow"                        # fast unit tests: readers, mapping, generator
 pytest                                      # also generates and runs an app per example and framework
-pytest tests/test_django_mapping.py -k name # single file / single test
+pytest tests/targets/django                 # everything about one target (its slow tests run too)
+pytest tests/targets/django -m "not slow"   # only its fast tests
+pytest tests/targets/django/test_django_mapping.py -k name   # single file / single test
 python tools/build_examples.py              # rebuild examples/ and examples/README.md
 python tools/build_examples.py --check      # what test_examples_are_up_to_date runs
 python tools/release_notes.py 0.7.0         # notes of a release from CHANGES.rst (fails if undated)
@@ -31,12 +33,15 @@ uml2fmw examples/library.uml --framework spring --frontend none --java-package c
 uml2fmw MODEL -f django --compile -v                  # syntax-check generated Python, debug logging
 ```
 
-Lint: flake8 with `max-line-length = 120` (configured in `setup.cfg`; `uml2fmw/scaffolds` is excluded).
+Lint: flake8 with `max-line-length = 120` (configured in `setup.cfg`; the `scaffold` folders under `uml2fmw/targets` are excluded).
 
-Slow tests (`tests/test_examples.py`, marker `slow`) run generated projects in subprocesses and skip automatically
-when a tool is missing (Django, FastAPI, Pyramid, npm, java, PostgreSQL). npm packages are cached in
-`~/.cache/uml2fmw-tests`. `tests/frontend_e2e/` holds Vitest end-to-end tests of the React UI that run against a
-live FastAPI or Spring Boot backend started by `test_react_end_to_end`.
+The tests mirror the code: `tests/core/` (readers, mapping, generator, CLI, release notes, registry and isolation of
+the targets) and one folder per target, `tests/targets/<name>/` (mapping, layout and the `*_examples.py` slow
+tests). `tests/support.py` has the helpers they share and `tests/conftest.py` their fixtures. Slow tests (marker
+`slow`) run generated projects in subprocesses and skip automatically when a tool is missing (Django, FastAPI,
+Pyramid, npm, java, PostgreSQL). npm packages are cached in `~/.cache/uml2fmw-tests`. `tests/targets/react/e2e/`
+holds Vitest end-to-end tests of the React UI that run against a live FastAPI or Spring Boot backend started by
+`test_react_end_to_end`.
 
 The PostgreSQL tests use the server in `UML2FMW_TEST_POSTGRES_URL` (PostgreSQL 13+; its user must be able to create
 databases; the `uml2fmw_test_*` databases on it are dropped and created again on every run). Without the variable
@@ -57,21 +62,28 @@ The pipeline is: **model file → reader → `models.Project` → framework cont
    generalizations, enumerations, stereotypes, tagged values). Collections use `containers.py` (`ListBase`,
    `DictBase`...): iterating yields items, and they support `filter(attr[, value])` / `find(attr, value)`, which
    the templates rely on.
-3. **Frameworks** (`uml2fmw/frameworks/`): each module exposes `template_context(project, ...)` returning the extra
-   template variables; they are registered in `frameworks/__init__.py` (`CONTEXT_BUILDERS`, `FRONTEND_BUILDERS`).
-   - `schema.py` takes all relational decisions once (field types, options, PKs, FK placement, names, clashes) using
-     Django field vocabulary (`CharField`, `ForeignKey`...); the adapters translate from it. Rules are documented in
-     `docs/mapping.md`.
+3. **Mapping** (`uml2fmw/mapping/`): the framework-independent decisions, which the targets translate.
+   - `schema.py` takes all relational decisions once (field types, options, PKs, FK placement, names, clashes)
+     using Django field vocabulary (`CharField`, `ForeignKey`...). Rules are documented in `docs/mapping.md`.
    - `security.py` derives roles/permissions from tagged values (`roles`, `view_roles`, `create_roles`,
      `update_roles`, `delete_roles`); see `docs/security.md`.
-   - `api.py` defines the REST API contract shared by `fastapi.py` and `spring.py`, which is why one React frontend
-     (`react.py`, built from `context['app']`) works with both backends.
-4. **Generator** (`generator.py`): copies the scaffold from `uml2fmw/scaffolds/<scaffold>/` (and the frontend
-   scaffold into `frontend/`), renames `+package+` folders to the project package, applies `path_replacements`
-   (e.g. `+javapath+` → `com/example/shop`), renders templates, tidies whitespace, and writes a `.uml2fmw` marker
-   file. An existing output folder is only overwritten if it contains that marker (or with `--force`).
-5. **Configuration** (`uml2fmw/config.yml`): framework → scaffold mapping, allowed/default frontends, template
-   engines per extension, and the package placeholder. The default framework is `pyramid`.
+   - `api.py` defines the REST API contract shared by the `fastapi` and `spring` targets, which is why one React
+     frontend (the `react` target, built from `context['app']`) works with both backends.
+   - `python.py` has the Python source helpers shared by the Python targets.
+4. **Targets** (`uml2fmw/targets/<name>/`, one folder per framework plus one for the React frontend):
+   `__init__.py` declares `TARGET` (a `Target` from `targets/base.py`: name, kind, supported frontends, default
+   frontend and the command line `Option`s that only concern it), `context.py` has `template_context(project,
+   **options)` returning the extra template variables (the frontend's also receives the framework's context) and
+   `scaffold/` holds the project templates. `targets/__init__.py` registers them in an explicit list and checks
+   that they are consistent. A target never imports another one (a test checks it) and receives only the options
+   it declares.
+5. **Generator** (`generator.py`): copies the target's `scaffold/` (and the frontend's into `frontend/`), renames
+   `+package+` folders to the project package, applies `path_replacements` (e.g. `+javapath+` → `com/example/shop`),
+   renders templates, tidies whitespace, and writes a `.uml2fmw` marker file. An existing output folder is only
+   overwritten if it contains that marker (or with `--force`). It rejects options of a target that is not being
+   generated.
+6. **Configuration** (`uml2fmw/config.yml`): default framework, template engines per extension, and the package
+   placeholder. The default framework is `pyramid`; frameworks, frontends and options come from the targets.
 
 ### Scaffold templates
 
@@ -87,10 +99,11 @@ The pipeline is: **model file → reader → `models.Project` → framework cont
 
 - Source files start with `# -*- coding: utf-8 -*-` and a module docstring; code, comments, docs and messages are
   in English.
-- Keep framework-independent logic in `schema.py` / `security.py` / `api.py`; framework modules only translate
-  it into their own syntax. A mapping change usually needs updates in all adapters plus `docs/mapping.md`.
+- Keep framework-independent logic in `mapping/` (`schema.py`, `security.py`, `api.py`); framework modules only
+  translate it into their own syntax and never import each other. A mapping change usually needs updates in all
+  adapters plus `docs/mapping.md`.
 - When changing a scaffold, regenerate an example and run its slow test for that framework
-  (e.g. `pytest tests/test_examples.py -k "django and library"`).
+  (e.g. `pytest tests/targets/django -k library`).
 - After changing the example models or their builder, run `python tools/build_examples.py` so the
   `test_examples_are_up_to_date` check passes. `examples/library.uml` is hand-maintained.
 - Record user-visible changes in `CHANGES.rst`, under *Unreleased*, grouped by Added/Changed/Deprecated/Removed/

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """Code generator.
 
-Copies the scaffold of the chosen framework (from the 'scaffolds' folder) to
-the output directory and renders its templates (``*.u2p`` files, Chameleon
+Copies the scaffold of the chosen framework (the ``scaffold`` folder of its target in
+``uml2fmw/targets``) to the output directory and renders its templates (``*.u2p`` files, Chameleon
 page templates) with the project read from the UML model.
 """
 
@@ -14,14 +14,13 @@ import stat
 
 from chameleon import PageTemplate
 
-from .frameworks import template_context
 from .models.project import Project
+from .targets import TARGETS, frameworks, frontends, template_context
 from .utils import PACKAGE_DIR, read_yaml, short_dir
 
 logger = logging.getLogger(__name__)
 
 CONFIG_FILE = os.path.join(PACKAGE_DIR, 'config.yml')
-SCAFFOLDS_DIR = os.path.join(PACKAGE_DIR, 'scaffolds')
 IGNORED_FILES = shutil.ignore_patterns('.DS_Store', '__pycache__', '*.pyc', '*.pyo')
 # File written in every generated application; only folders containing it are overwritten.
 MARKER_FILE = '.uml2fmw'
@@ -33,14 +32,14 @@ class GeneratorError(Exception):
     """Invalid generator configuration or arguments."""
 
 
-def available_frameworks(config_file=CONFIG_FILE):
+def available_frameworks():
     """Names of the frameworks that can be generated."""
-    return sorted(read_yaml(config_file, 'frameworks', {}))
+    return [target.name for target in frameworks()]
 
 
-def available_frontends(config_file=CONFIG_FILE):
+def available_frontends():
     """Names of the frontends that can be generated (plus 'none')."""
-    return sorted(read_yaml(config_file, 'frontends', {})) + ['none']
+    return [target.name for target in frontends()] + ['none']
 
 
 class Generator(object):
@@ -53,27 +52,40 @@ class Generator(object):
         self.options = dict(options or {})  # framework options, e.g. {'java_package': 'com.acme.shop'}
         self.config = read_yaml(config_file)
         self.framework = framework or self.config.get('default_framework', 'pyramid')
-        frameworks = self.config.get('frameworks', {})
-        if self.framework not in frameworks:
+        self.target = TARGETS.get(self.framework)
+        if self.target is None or not self.target.is_framework:
             raise GeneratorError('Unknown framework "%s". Available: %s.'
-                                 % (self.framework, ', '.join(sorted(frameworks))))
-        framework_config = frameworks[self.framework]
-        self.scaffold = framework_config['scaffold']
-        self.frontend = self._frontend(framework_config, frontend)
+                                 % (self.framework, ', '.join(available_frameworks())))
+        self.frontend = self._frontend(self.target, frontend)
+        self._check_options()
         self.output_dir = os.path.abspath(output_dir)
         self.project = Project.from_file(model_file)
 
-    def _frontend(self, framework_config, frontend):
-        supported = framework_config.get('frontends', [])
+    def _frontend(self, target, frontend):
         if frontend is None:
-            return framework_config.get('default_frontend')
+            return target.default_frontend
         if frontend == 'none':
             return None
-        if frontend not in supported:
+        if frontend not in target.frontends:
             raise GeneratorError('The %s scaffold does not support the "%s" frontend. Available: %s.'
-                                 % (self.framework, frontend, ', '.join(supported + ['none'])
-                                    if supported else 'none'))
+                                 % (self.framework, frontend, ', '.join(target.frontends + ('none',))
+                                    if target.frontends else 'none'))
         return frontend
+
+    def _check_options(self):
+        """Fail unless every option given (and not None) is declared by the framework or frontend being generated."""
+        selected = [self.target] + ([TARGETS[self.frontend]] if self.frontend else [])
+        accepted = {option.dest for target in selected for option in target.options}
+        declared = {option.dest: (target, option) for target in TARGETS.values() for option in target.options}
+        for name, value in self.options.items():
+            if value is None or name in accepted:
+                continue
+            if name in declared:
+                owner, option = declared[name]
+                raise GeneratorError('Option %s only applies to the %s %s, which is not being generated (selected: %s).'
+                                     % (option.flag, owner.name, owner.kind, ', '.join(t.name for t in selected)))
+            raise GeneratorError('Unknown option "%s" for %s. Available: %s.' % (
+                name, self.framework, ', '.join(o.flag for t in selected for o in t.options) or 'none'))
 
     @property
     def destination(self):
@@ -81,14 +93,13 @@ class Generator(object):
         return os.path.join(self.output_dir, self.project.package)
 
     def _copy_scaffolds(self, to_folder):
-        logger.info('Copying "%s" scaffold to "%s"', self.scaffold, short_dir(to_folder))
-        shutil.copytree(os.path.join(SCAFFOLDS_DIR, self.scaffold), to_folder, ignore=IGNORED_FILES)
+        logger.info('Copying "%s" scaffold to "%s"', self.target.name, short_dir(to_folder))
+        shutil.copytree(self.target.scaffold, to_folder, ignore=IGNORED_FILES)
         if self.frontend:
-            frontend_config = self.config['frontends'][self.frontend]
-            frontend_folder = os.path.join(to_folder, frontend_config.get('folder', self.frontend))
-            logger.info('Copying "%s" scaffold to "%s"', frontend_config['scaffold'], short_dir(frontend_folder))
-            shutil.copytree(os.path.join(SCAFFOLDS_DIR, frontend_config['scaffold']), frontend_folder,
-                            ignore=IGNORED_FILES, dirs_exist_ok=True)
+            frontend = TARGETS[self.frontend]
+            frontend_folder = os.path.join(to_folder, frontend.frontend_folder)
+            logger.info('Copying "%s" scaffold to "%s"', frontend.name, short_dir(frontend_folder))
+            shutil.copytree(frontend.scaffold, frontend_folder, ignore=IGNORED_FILES, dirs_exist_ok=True)
 
     @staticmethod
     def _replace_paths(folder, replacements):
@@ -191,7 +202,7 @@ class Template(object):
 
     def render(self, **context):
         """Render the template with the given variables (``project`` and the framework helpers)."""
-        logger.debug('Rendering "%s"', short_dir(self.__template, SCAFFOLDS_DIR))
+        logger.debug('Rendering "%s"', short_dir(self.__template, PACKAGE_DIR))
         with open(self.__template, encoding='utf-8') as stream:
             source = stream.read()
         if self.engine == 'jinja2':

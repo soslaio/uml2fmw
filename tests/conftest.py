@@ -1,20 +1,12 @@
 # -*- coding: utf-8 -*-
+"""Fixtures shared by the tests (the helpers they use are in ``support.py``)."""
+
 import os
 
 import pytest
 
-from uml2fmw.models import (MANY, Association, AssociationEnd, Attribute, Attributes, Classe, Enumeration,
-                            EnumerationLiteral, Generalization, Project, Stereotype, Stereotypes, TaggedValue,
-                            TaggedValues)
-
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
-FIXTURES = os.path.join(HERE, 'fixtures')
-LIBRARY_XMI = os.path.join(ROOT, 'examples', 'library.uml')
-EA_XMI = os.path.join(FIXTURES, 'enterprise_architect.xmi')
-VP_XML = os.path.join(FIXTURES, 'visual_paradigm.xml')
-XMI1 = os.path.join(FIXTURES, 'argouml_xmi1.xmi')
-EDGE_XMI = os.path.join(FIXTURES, 'edge_cases.xmi')
+from support import (EXAMPLES, HAS_NPM, HAS_PGSERVER, POSTGRES_URL_VARIABLE, embedded_postgres, external_postgres,
+                     generate, npm_install, package_json)
 
 
 @pytest.fixture
@@ -32,38 +24,29 @@ def write_xmi(tmp_path):
     return write
 
 
-# --------------------------------------------------------------- model builders
-def tags(**values):
-    return TaggedValues(TaggedValue(k, v) for k, v in values.items())
+@pytest.fixture(scope='session')
+def react_modules(tmp_path_factory):
+    """node_modules of the generated React frontend, installed once per session (cached between runs)."""
+    if not HAS_NPM:
+        pytest.skip('npm is not installed')
+    generator = generate(EXAMPLES[0], 'fastapi', tmp_path_factory.mktemp('react'))
+    return npm_install(package_json(os.path.join(generator.destination, 'frontend')))
 
 
-def attr(name, attr_type='String', lower=1, upper=1, **kwargs):
-    tagged = kwargs.pop('tags', None)
-    stereotypes = kwargs.pop('stereotypes', None)
-    return Attribute(id=name, name=name, attr_type=attr_type, lower=lower, upper=upper,
-                     tagged_values=tags(**(tagged or {})),
-                     stereotypes=Stereotypes(Stereotype(name=s) for s in (stereotypes or [])), **kwargs)
+@pytest.fixture(scope='session')
+def postgres(tmp_path_factory):
+    """A PostgreSQL server for the tests; returns a function creating a new database (name -> PostgresDatabase).
 
-
-def cls(name, *attributes, **kwargs):
-    tagged = kwargs.pop('tags', None)
-    stereotypes = kwargs.pop('stereotypes', None)
-    return Classe(name, name, attributes=Attributes(attributes), tagged_values=tags(**(tagged or {})),
-                  stereotypes=Stereotypes(Stereotype(name=s) for s in (stereotypes or [])), **kwargs)
-
-
-def end(class_name, name='', lower=1, upper=1, **kwargs):
-    return AssociationEnd(class_name, name=name, id='%s-%s' % (class_name, name), lower=lower, upper=upper, **kwargs)
-
-
-def assoc(id, source, target, **kwargs):
-    return Association(id, source, target, **kwargs)
-
-
-def project(classes, associations=(), generalizations=(), enumerations=(), name='Test'):
-    return Project(name, list(classes), associations=list(associations), generalizations=list(generalizations),
-                   enumerations=list(enumerations))
-
-
-__all__ = ['Enumeration', 'EnumerationLiteral', 'Generalization', 'MANY', 'assoc', 'attr', 'cls', 'end', 'project',
-           'tags']
+    The server is the one in ``UML2FMW_TEST_POSTGRES_URL`` when that is set, else a temporary one started from
+    the ``pgserver`` package (Python 3.12 only: it has no wheels for newer versions), else the tests are skipped.
+    """
+    url = os.environ.get(POSTGRES_URL_VARIABLE)
+    if url:
+        yield external_postgres(url)
+    elif HAS_PGSERVER:
+        create, stop = embedded_postgres(tmp_path_factory)
+        yield create
+        stop()
+    else:
+        pytest.skip('no PostgreSQL server: set %s to the URL of one (e.g. postgresql://postgres:secret@localhost/'
+                    'postgres), or install pgserver (pip install pgserver, Python 3.12 only)' % POSTGRES_URL_VARIABLE)

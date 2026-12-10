@@ -19,6 +19,18 @@ Added
 
 Changed
 ~~~~~~~
+- Internal reorganization (the generated applications are identical): each framework and the React frontend is a
+  self-contained folder, ``uml2fmw/targets/<name>/``, with its template context code (``context.py``), its
+  scaffold (``scaffold/``) and its declaration (``__init__.py``: frontends and command line options). The
+  framework-independent modules (schema, security, API contract and the Python source helpers) moved from
+  ``uml2fmw.frameworks`` to ``uml2fmw.mapping``, and no target imports another one. ``uml2fmw.frameworks`` and
+  ``uml2fmw/scaffolds`` no longer exist, ``uml2fmw/config.yml`` only keeps the default framework, the template
+  engines and the package placeholder, and the Spring Boot scaffold folder ``spring_boot`` is now ``targets/spring``.
+  The tests mirror the layout: ``tests/core`` and ``tests/targets/<name>``.
+- **Breaking:** an option of a framework other than the one being generated is now an error (exit code 2) instead
+  of being silently ignored: ``uml2fmw model.uml --framework django --java-package org.acme`` fails because
+  ``--java-package`` only applies to ``spring``. ``Generator(options=...)`` applies the same rule. Each framework
+  declares its own options, and ``uml2fmw --help`` lists them in a group named after the framework.
 - Pyramid: the generated applications require ``pyramid>=2.0,<3`` (there was no upper bound), and the ``pyramid``
   extra uses the same range. The scaffold folder is now ``uml2fmw/scaffolds/pyramid`` (it was ``pyramid_1_7``, after
   the Pyramid 1.7 scaffold it started from); the home page and the ``.ini`` files point to the Pyramid 2
