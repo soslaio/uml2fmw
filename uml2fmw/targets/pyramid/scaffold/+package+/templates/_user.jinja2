@@ -1,7 +1,0 @@
-{% if request.identity %}
-<form class="user" method="post" action="{{ request.route_url('logout') }}">
-  <input type="hidden" name="csrf_token" value="{{ get_csrf_token() }}">
-  Signed in as <strong>{{ request.identity.username }}</strong>
-  <button type="submit">Sign out</button>
-</form>
-{% endif %}

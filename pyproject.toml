@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "uml2fmw"
 # The version comes from the git tag (vX.Y.Z) through setuptools-scm; see docs/releasing.md.
 dynamic = ["version"]
-description = "UML to code generator for web frameworks (Django, FastAPI + React, Spring Boot + React, Pyramid)"
+description = "UML to code generator for web frameworks (Django, FastAPI + React, Spring Boot + React)"
 readme = "README.md"
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
@@ -26,14 +26,13 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
     "Framework :: Django",
     "Framework :: FastAPI",
-    "Framework :: Pyramid",
     "Programming Language :: Java",
     "Topic :: Software Development :: Code Generators",
 ]
 
 [project.optional-dependencies]
 # Needed by the tests that run the generated applications (tests/targets/*/test_*_examples.py). Tests whose tools are missing
-# (Node.js, a JDK, Pyramid, pgserver) are skipped.
+# (Node.js, a JDK, pgserver) are skipped.
 testing = [
     "pytest",
     # Same range as the Django scaffold (uml2fmw/targets/django/scaffold/requirements.txt.u2p): the tests must run the
@@ -49,18 +48,6 @@ testing = [
     "alembic",
     "httpx",
     "psycopg[binary]",
-]
-pyramid = [
-    # Same range as the Pyramid scaffold (uml2fmw/targets/pyramid/scaffold/setup.py.u2p). Change both together.
-    "pyramid>=2.0,<3",
-    "pyramid_jinja2",
-    "pyramid_tm",
-    "zope.sqlalchemy",
-    "transaction",
-    "colanderalchemy",
-    "deform",
-    "waitress",
-    "webtest",
 ]
 # Runs the tests of the generated applications on PostgreSQL too, on an embedded server. pgserver publishes no wheels
 # for Python 3.13+: there, point UML2FMW_TEST_POSTGRES_URL at an existing PostgreSQL server instead.

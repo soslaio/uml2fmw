@@ -113,7 +113,7 @@ def test_tagged_values_become_options():
         "help_text='Use \"caps\" & digits')")
 
 
-def test_pyramid_tagged_values_are_understood():
+def test_sqlalchemy_style_tagged_values_are_understood():
     app = build(cls('Thing', attr('size', 'Integer', tags={'nullable': 'True', 'title': 'Size',
                                                            'description': 'In cm'})))
     assert definition(app, 'Thing', 'size') == \

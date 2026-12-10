@@ -33,7 +33,7 @@ folder has twelve more models of different kinds of systems, and a model written
 ## Command line
 
 ```
-uml2fmw MODEL_FILE [--framework {django,fastapi,pyramid,spring}] [--frontend {react,none}]
+uml2fmw MODEL_FILE [--framework {django,fastapi,spring}] [--frontend {react,none}]
                    [--diagram N_OR_TITLE] [--output DIR] [--force] [--compile] [--show-code] [--show-object]
                    [-v | -q] [--version] [--java-package PACKAGE]
 ```
@@ -41,7 +41,7 @@ uml2fmw MODEL_FILE [--framework {django,fastapi,pyramid,spring}] [--frontend {re
 | Option | Description |
 | --- | --- |
 | `MODEL_FILE` | UML model: XMI 2.x (`.xmi`, `.uml`, `.xml`), Visual Paradigm XML export or Markdown file with a Mermaid class diagram (`.md`). The format is detected from the content |
-| `-f`, `--framework` | `django`, `fastapi`, `spring` (Spring Boot) or `pyramid`. Default: `default_framework` in `uml2fmw/config.yml` (`pyramid`, for compatibility) |
+| `-f`, `--framework` | `django`, `fastapi` or `spring` (Spring Boot). Default: `default_framework` in `uml2fmw/config.yml` (`django`) |
 | `--frontend` | For the API frameworks (`fastapi`, `spring`): `react` (default) or `none` (API only) |
 | `--diagram` | Only for Markdown models with more than one class diagram: its position (starting at 1) or its title |
 | `--java-package` | Only for `spring`: Java package of the application, e.g. `org.acme.library`. Default: `com.example.<package>` |
@@ -58,8 +58,7 @@ no `.uml2fmw` file) are never deleted unless `--force` is given.
 
 Exit codes: `0` success, `1` `--compile` found errors, `2` invalid input (unknown format, unreadable file...).
 
-`python -m uml2fmw ...` works as well. The old `python uml2fmw/uml2pyramid.py [-c] [-o] [--compile] FILE` script
-still generates Pyramid applications (`-o` meaning `--show-object` there).
+`python -m uml2fmw ...` works as well.
 
 ## Model files
 

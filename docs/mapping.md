@@ -3,8 +3,7 @@
 How uml2fmw translates a UML class model into code. The decisions (field types, keys, relationships, names) are
 taken once, in `uml2fmw/mapping/schema.py`, and shared by the Django, FastAPI and Spring Boot generators; the
 sections [FastAPI](#fastapi-sqlalchemy--pydantic), [Spring Boot](#spring-boot-jpa--flyway) and [React](#react)
-describe how that schema is rendered there. The Pyramid scaffold has its own, older rules (see
-[frameworks/pyramid.md](frameworks/pyramid.md)); it shares the access control tags.
+describe how that schema is rendered there.
 
 The tables use Django's field names (`CharField`, `ForeignKey`...) as the common vocabulary.
 
@@ -17,7 +16,7 @@ the generated `README.md`.
 | --- | --- |
 | Model name (`<uml:Model name>` / VP project name) | Name of the generated folder and Django app (snake_case, e.g. `Library` -> `library`) |
 | Model comment | - |
-| Tagged value `author` on the model | Project author (Pyramid scaffold) |
+| Tagged value `author` on the model | - (read, but no generated code uses it) |
 | Tagged value `roles` on the model | Roles of the application (default: `admin, editor, viewer`), see [security.md](security.md) |
 | Tagged values `view_roles`, `create_roles`, `update_roles`, `delete_roles` on the model | Default permissions of every class |
 

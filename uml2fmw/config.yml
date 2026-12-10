@@ -1,6 +1,6 @@
 # Framework generated when none is given on the command line. The frameworks, their frontends and their options are
 # declared by the targets (uml2fmw/targets).
-default_framework: pyramid
+default_framework: django
 
 # Template engine used for each template file extension (the extension is removed after rendering).
 template_engines:

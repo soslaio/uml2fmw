@@ -4,7 +4,7 @@
 The registry is an explicit list: adding a target means adding its folder and one line in ``TARGET_LIST``.
 """
 
-from . import django, fastapi, pyramid, react, spring
+from . import django, fastapi, react, spring
 
 
 def build_registry(targets):
@@ -37,7 +37,6 @@ def build_registry(targets):
 TARGET_LIST = (
     django.TARGET,
     fastapi.TARGET,
-    pyramid.TARGET,
     spring.TARGET,
     react.TARGET,
 )

@@ -85,7 +85,7 @@ BOOL_OPTIONS = ('null', 'blank', 'unique', 'db_index', 'primary_key', 'editable'
 INT_OPTIONS = ('max_length', 'max_digits', 'decimal_places')
 STR_OPTIONS = ('verbose_name', 'help_text', 'db_column', 'db_comment', 'upload_to', 'related_name',
                'related_query_name', 'db_table')
-#: Tagged value aliases (SQLAlchemy/colander names used by the Pyramid scaffold).
+#: Tagged value aliases (SQLAlchemy/colander style names, as found in models written for other tools).
 ALIASES = {'nullable': 'null', 'title': 'verbose_name', 'description': 'help_text', 'index': 'db_index'}
 #: Field names preferred to represent an object (``__str__``, labels).
 STR_FIELD_NAMES = ('name', 'title', 'full_name', 'nome', 'titulo', 'label', 'description', 'descricao', 'code',

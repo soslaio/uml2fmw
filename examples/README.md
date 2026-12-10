@@ -18,7 +18,7 @@ A model can also be a Markdown file with Mermaid class diagrams: see [`library.m
 | [HR Payroll](#hr-payroll) | [`hr_payroll.uml`](hr_payroll.uml) | XMI 2.x | 6 | Text primary key (isID), self-associations, optional one-to-one, several references to one class, custom roles |
 | [Library](#library) | [`library.uml`](library.uml) | XMI 2.x | 7 | Handwritten example, see the comments in the file |
 | [Project Tracker](#project-tracker) | [`project_tracker.uml`](project_tracker.uml) | XMI 2.x | 6 | Several references to the same class, self many-to-many, "view_class" stereotype |
-| [Restaurant Orders](#restaurant-orders) | [`restaurant_orders.xml`](restaurant_orders.xml) | Visual Paradigm XML | 7 | Visual Paradigm export in the Pyramid style (SQLAlchemy types, tablename/nullable tags) |
+| [Restaurant Orders](#restaurant-orders) | [`restaurant_orders.xml`](restaurant_orders.xml) | Visual Paradigm XML | 7 | Visual Paradigm export in the SQLAlchemy style (SQLAlchemy types, tablename/nullable tags) |
 | [School Courses](#school-courses) | [`school_courses.uml`](school_courses.uml) | XMI 2.x | 7 | Association class, "view_class" stereotype, ordering, positive integers |
 | [Warehouse Inventory](#warehouse-inventory) | [`warehouse_inventory.xmi`](warehouse_inventory.xmi) | XMI 2.x | 8 | Enterprise Architect tags and stereotypes, "now" default, two references to one class, custom roles |
 

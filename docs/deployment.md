@@ -20,16 +20,15 @@ Go through this list whatever the method (see also [security.md](security.md#bef
   the UML model (see [security.md](security.md)).
 - [ ] **First administrator.** Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` (a long, unique password) for the first
   start: the Docker images create that administrator when the database has none. Other users are created by the
-  administrators (Django admin site, *Users* page of the React interface, `<package>_users` command for Pyramid).
+  administrators (Django admin site, *Users* page of the React interface).
 - [ ] **Migrations are committed.** Django: `python manage.py makemigrations <package>`. FastAPI:
   `alembic revision --autogenerate -m "initial"` in `backend/`. Spring Boot: the Flyway migrations are generated
   (`backend/src/main/resources/db/migration/`). The containers apply them when they start.
-- [ ] **Secrets.** A long random `DJANGO_SECRET_KEY` (Django; required when `DJANGO_DEBUG` is false) or
-  `SESSION_SECRET` (Pyramid), a strong database password and the administrator password, kept out of version
-  control (`.env` is in `.gitignore`). Generate a key with
-  `python -c "import secrets; print(secrets.token_urlsafe(50))"`.
-- [ ] **Production mode.** Django: `DJANGO_DEBUG=false`. FastAPI and Spring Boot: `APP_ENV=production`. Pyramid:
-  `production.ini`. The `docker-compose.yml` files and Docker images already set them.
+- [ ] **Secrets.** A long random `DJANGO_SECRET_KEY` (Django; required when `DJANGO_DEBUG` is false), a strong
+  database password and the administrator password, kept out of version control (`.env` is in `.gitignore`).
+  Generate a key with `python -c "import secrets; print(secrets.token_urlsafe(50))"`.
+- [ ] **Production mode.** Django: `DJANGO_DEBUG=false`. FastAPI and Spring Boot: `APP_ENV=production`. The
+  `docker-compose.yml` files and Docker images already set them.
 - [ ] **Host names.** Django: `DJANGO_ALLOWED_HOSTS=example.com` and, with HTTPS,
   `DJANGO_CSRF_TRUSTED_ORIGINS=https://example.com`.
 - [ ] **HTTPS** in front of the application (a reverse proxy or the platform's load balancer). The session
@@ -285,19 +284,3 @@ sudo -u app sh -c 'cd backend && ./mvnw -B package -DskipTests'
 # All:
 sudo systemctl restart <package>
 ```
-
-## Pyramid
-
-The Pyramid scaffold is legacy (it targets Pyramid 2, with the layout of the old `alchemy` scaffold) and has no
-deployment files. Its `production.ini` runs the application with Waitress on port 6543, uses SQLite
-(`sqlalchemy.url`), reads the session secret from `SESSION_SECRET` and only sends the session cookie over HTTPS:
-
-```bash
-pip install -e .
-ADMIN_USERNAME=admin ADMIN_PASSWORD='...' initialize_<package>_db production.ini
-SESSION_SECRET='<long random value>' pserve production.ini
-```
-
-For a real deployment, change `sqlalchemy.url` to a PostgreSQL URL (and install `psycopg`), run `pserve` under
-systemd as in [option 3](#3-linux-server-without-docker) (with `SESSION_SECRET` in the `.env` file) and put Nginx
-with HTTPS in front of it. Users are managed with `<package>_users production.ini ...`.

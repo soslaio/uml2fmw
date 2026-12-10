@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Python source helpers shared by the targets that generate Python code (Django, FastAPI and Pyramid)."""
+"""Python source helpers shared by the targets that generate Python code (Django and FastAPI)."""
 
 
 def py_literal(value):

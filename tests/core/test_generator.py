@@ -10,14 +10,12 @@ from uml2fmw.generator import MARKER_FILE, Generator, GeneratorError, available_
 
 
 def test_available_frameworks():
-    assert available_frameworks() == ['django', 'fastapi', 'pyramid', 'spring']
+    assert available_frameworks() == ['django', 'fastapi', 'spring']
 
 
 @pytest.mark.parametrize('model, framework', [
     (LIBRARY_XMI, 'django'), (EA_XMI, 'django'), (VP_XML, 'django'), (EDGE_XMI, 'django'),
     (LIBRARY_XMI, 'fastapi'), (EA_XMI, 'fastapi'), (VP_XML, 'fastapi'), (EDGE_XMI, 'fastapi'),
-    # The Pyramid scaffold uses the UML names as they are, so they must be valid Python identifiers.
-    (LIBRARY_XMI, 'pyramid'), (EA_XMI, 'pyramid'), (VP_XML, 'pyramid'),
 ])
 def test_generated_code_compiles(tmp_path, model, framework):
     generator, codes = generate_codes(model, framework, tmp_path)

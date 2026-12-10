@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""uml2fmw: generates Python web framework code (Django, FastAPI + React, Pyramid) from UML class models."""
+"""uml2fmw: generates web applications (Django, FastAPI + React, Spring Boot + React) from UML class models."""
 
 from importlib.metadata import PackageNotFoundError, version
 

@@ -22,11 +22,11 @@ def frontend(name='ui', **kwargs):
 
 
 def test_registered_targets():
-    assert [t.name for t in frameworks()] == ['django', 'fastapi', 'pyramid', 'spring']
+    assert [t.name for t in frameworks()] == ['django', 'fastapi', 'spring']
     assert [t.name for t in frontends()] == ['react']
     assert TARGETS['fastapi'].frontends == TARGETS['spring'].frontends == ('react',)
     assert TARGETS['fastapi'].default_frontend == TARGETS['spring'].default_frontend == 'react'
-    assert TARGETS['django'].frontends == TARGETS['pyramid'].frontends == ()
+    assert TARGETS['django'].frontends == ()
     assert TARGETS['react'].frontend_folder == 'frontend'
 
 

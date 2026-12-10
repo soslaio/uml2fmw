@@ -37,8 +37,6 @@ CACHE_DIR = os.path.join(os.path.expanduser('~'), '.cache', 'uml2fmw-tests')
 
 HAS_DJANGO = importlib.util.find_spec('django') is not None
 HAS_FASTAPI = all(importlib.util.find_spec(m) for m in ('fastapi', 'sqlalchemy', 'alembic', 'httpx', 'uvicorn'))
-HAS_PYRAMID = all(importlib.util.find_spec(m) for m in ('pyramid', 'sqlalchemy', 'colanderalchemy', 'deform',
-                                                        'zope.sqlalchemy', 'pyramid_jinja2', 'pyramid_tm'))
 HAS_NPM = shutil.which('npm') is not None
 HAS_JAVA = shutil.which('java') is not None
 HAS_PGSERVER = importlib.util.find_spec('pgserver') is not None

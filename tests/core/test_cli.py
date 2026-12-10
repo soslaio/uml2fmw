@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from support import EA_XMI, LIBRARY_XMI, ROOT, VP_XML, XMI1, all_files, run
+from support import EA_XMI, LIBRARY_XMI, ROOT, XMI1, all_files, run
 from uml2fmw.cli import main
 
 
@@ -52,7 +52,7 @@ def test_cli_rejects_the_options_of_another_target(tmp_path, caplog):
     assert not output.exists()
     caplog.clear()
     assert main([LIBRARY_XMI, '--java-package', 'org.acme', '-o', str(output)]) == 2  # the default framework
-    assert 'selected: pyramid' in caplog.text and not output.exists()
+    assert 'selected: django' in caplog.text and not output.exists()
 
 
 def test_cli_reports_invalid_option_values(tmp_path, caplog):
@@ -70,12 +70,17 @@ def test_cli_errors(tmp_path, capsys):
         main([LIBRARY_XMI, '-f', 'rails'])
 
 
-def test_module_entry_point_and_legacy_script(tmp_path):
+def test_cli_no_longer_offers_pyramid(tmp_path, capsys):
+    output = tmp_path / 'out'
+    with pytest.raises(SystemExit) as exit_info:
+        main([LIBRARY_XMI, '-f', 'pyramid', '-o', str(output)])
+    assert exit_info.value.code == 2
+    assert 'invalid choice: \'pyramid\' (choose from django, fastapi, spring)' in capsys.readouterr().err
+    assert not output.exists()
+
+
+def test_module_entry_point():
     assert 'uml2fmw' in run([sys.executable, '-m', 'uml2fmw', '--version'], cwd=ROOT)
-    script = os.path.join(ROOT, 'uml2fmw', 'uml2pyramid.py')
-    output = run([sys.executable, script, '-o', '--compile', VP_XML], cwd=tmp_path)  # old options: -o = --show-object
-    assert 'Class "Cliente"' in output
-    assert os.path.exists(str(tmp_path / 'generated' / 'loja' / 'loja' / 'models' / 'all_models.py'))
 
 
 # ---------------------------------------------------------- Markdown models

@@ -52,7 +52,7 @@ class Generator(object):
         self.force = force
         self.options = dict(options or {})  # framework options, e.g. {'java_package': 'com.acme.shop'}
         self.config = read_yaml(config_file)
-        self.framework = framework or self.config.get('default_framework', 'pyramid')
+        self.framework = framework or self.config.get('default_framework', 'django')
         self.target = TARGETS.get(self.framework)
         if self.target is None or not self.target.is_framework:
             raise GeneratorError('Unknown framework "%s". Available: %s.'

@@ -1,3 +1,0 @@
-[pytest]
-testpaths = ${project.package}
-python_files = tests.py

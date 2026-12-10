@@ -6,7 +6,7 @@ This file gives Claude Code guidance for working in this repository.
 
 `uml2fmw` is a code generator: it reads a UML class model (XMI 2.x, a Visual Paradigm XML export or a Markdown file with a Mermaid class
 diagram) and generates a
-complete web application skeleton for Django, FastAPI (+ React), Spring Boot (+ React) or Pyramid (legacy). Every
+complete web application skeleton for Django, FastAPI (+ React) or Spring Boot (+ React). Every
 generated app includes sign-in, role-based access control (roles and permissions come from UML tagged values), an
 audit log, tests, a Dockerfile, docker-compose and a GitHub Actions workflow.
 
@@ -16,7 +16,7 @@ The generator itself is Python 3.12+, tested on 3.12 to 3.15 (dependencies: cham
 ## Commands
 
 ```bash
-pip install -e ".[testing]"                 # dev install (add ,pyramid,postgres for those tests)
+pip install -e ".[testing]"                 # dev install (add ,postgres for those tests)
 UML2FMW_TEST_POSTGRES_URL=postgresql://postgres:secret@localhost:5432/postgres \
   pytest tests -k postgresql                  # PostgreSQL tests on an existing server (see below)
 pytest -m "not slow"                        # fast unit tests: readers, mapping, generator
@@ -42,7 +42,7 @@ The tests mirror the code: `tests/core/` (readers, mapping, generator, CLI, rele
 isolation of the targets) and one folder per target, `tests/targets/<name>/` (mapping, layout and the `*_examples.py` slow
 tests). `tests/support.py` has the helpers they share and `tests/conftest.py` their fixtures. Slow tests (marker
 `slow`) run generated projects in subprocesses and skip automatically when a tool is missing (Django, FastAPI,
-Pyramid, npm, java, PostgreSQL). npm packages are cached in `~/.cache/uml2fmw-tests`. `tests/targets/react/e2e/`
+npm, java, PostgreSQL). npm packages are cached in `~/.cache/uml2fmw-tests`. `tests/targets/react/e2e/`
 holds Vitest end-to-end tests of the React UI that run against a live FastAPI or Spring Boot backend started by
 `test_react_end_to_end`.
 
@@ -90,7 +90,7 @@ The pipeline is: **model file → reader → `models.Project` → framework cont
    overwritten if it contains that marker (or with `--force`). It rejects options of a target that is not being
    generated.
 6. **Configuration** (`uml2fmw/config.yml`): default framework, template engines per extension, and the package
-   placeholder. The default framework is `pyramid`; frameworks, frontends and options come from the targets.
+   placeholder. The default framework is `django`; frameworks, frontends and options come from the targets.
 
 ### Scaffold templates
 
@@ -100,7 +100,7 @@ The pipeline is: **model file → reader → `models.Project` → framework cont
   with `StrictUndefined` (undefined variables are errors), `trim_blocks` and `lstrip_blocks`.
 - `file_expansions` in a context maps a filename token to a list of `(value, extra_vars)`, rendering one file per
   item (e.g. `+model+.py` → `book.py`, `author.py`).
-- Prefer `.j2` for new templates; `.u2p` remains mostly in the Django and Pyramid scaffolds.
+- Prefer `.j2` for new templates; `.u2p` remains mostly in the Django scaffold.
 
 ## Conventions
 
@@ -122,4 +122,3 @@ The pipeline is: **model file → reader → `models.Project` → framework cont
 - Packaging is `pyproject.toml`; the version comes from the git tag `vX.Y.Z` (setuptools-scm), so never write a
   version in the code. Releases: `docs/releasing.md` and `.github/workflows/release.yml`.
 - `generated/` is the default output directory and is not part of the source tree.
-- `uml2fmw/uml2pyramid.py` is a backwards-compatible wrapper around the CLI; don't add features there.

@@ -20,6 +20,19 @@ Added
   without pushing anything. ``--dry-run`` shows the plan first. Pre-releases are still prepared by hand
   (``docs/releasing.md``).
 
+Changed
+~~~~~~~
+- **Breaking:** the default framework is now ``django``. ``uml2fmw MODEL`` without ``--framework`` generates a Django
+  application, where it used to generate a Pyramid one. Since generating again replaces the application folder,
+  regenerating an old Pyramid project without ``--framework`` replaces it with a Django project.
+
+Removed
+~~~~~~~
+- **Breaking:** the Pyramid framework. ``--framework pyramid`` is no longer accepted, the ``pyramid`` extra of the
+  package is gone and so is the ``uml2pyramid.py`` script. Models written in the SQLAlchemy/colander style
+  (``nullable``, ``title``, ``description`` tagged values...) are still read and generate the same Django, FastAPI
+  and Spring Boot applications. To keep generating Pyramid applications, stay on the previous release.
+
 0.7.0 (2026-12-10)
 ------------------
 

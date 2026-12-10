@@ -59,19 +59,19 @@ Class tags are set like any other tag (see [mapping.md](mapping.md#classes) and 
 
 ## What is generated
 
-| | Django | FastAPI + React | Spring Boot + React | Pyramid |
-| --- | --- | --- | --- | --- |
-| Sign in | Django's login page (`/accounts/login/`) | `/api/auth/login` and a React sign-in page | same API and React pages as FastAPI | `/login` page |
-| Sessions | Django sessions (database), 8 hours | server-side sessions (database, hashed tokens), 8 hours or 60 minutes idle | servlet sessions (memory), 8 hours or 60 minutes idle | signed cookie, 8 hours |
-| Roles | Django groups, permissions synchronized after `migrate` | `auth_user_role` table, checked by every endpoint | checked by URL rules and every endpoint | security policy with `<class>:<action>` permissions |
-| Users | admin site | `/api/users` + *Users* pages (admin) | same as FastAPI | `<package>_users` command |
-| First admin | `createsuperuser` or `ensure_admin` (env) | `python -m app.manage create-admin` or `ensure-admin` (env) | `ADMIN_USERNAME`/`ADMIN_PASSWORD` at startup | `initialize_<package>_db` (env) |
-| Passwords | Argon2; Django validators, 10+ characters | Argon2; 10+ characters, not common/numeric/username | bcrypt; same rules as FastAPI | Argon2; 10+ characters |
-| Sign-in throttling | django-axes: account locked 15 min after 5 failures | account locked 15 min after 5 failures, address after 50 | same as FastAPI | account locked 15 min after 5 failures |
-| CSRF | Django CSRF | token per session, `X-CSRF-Token` header | same as FastAPI | Pyramid CSRF tokens in forms |
-| Audit log | changes and sign-ins; admin site (read-only) | changes and sign-ins; `/api/audit` + *Audit log* page | same as FastAPI | sign-ins and sign-outs (table) |
-| Headers | CSP, HSTS (with `DJANGO_HTTPS`), X-Frame-Options, nosniff, Referrer-Policy, COOP | CSP, HSTS (production), X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy | same as FastAPI | same, but CSP allows inline scripts (deform) |
-| CI (GitHub Actions) | tests, `check --deploy`, migrations, pip-audit | tests, migrations, frontend build, pip-audit, npm audit | `mvn verify`, frontend build, OWASP dependency-check, npm audit | tests, pip-audit |
+| | Django | FastAPI + React | Spring Boot + React |
+| --- | --- | --- | --- |
+| Sign in | Django's login page (`/accounts/login/`) | `/api/auth/login` and a React sign-in page | same API and React pages as FastAPI |
+| Sessions | Django sessions (database), 8 hours | server-side sessions (database, hashed tokens), 8 hours or 60 minutes idle | servlet sessions (memory), 8 hours or 60 minutes idle |
+| Roles | Django groups, permissions synchronized after `migrate` | `auth_user_role` table, checked by every endpoint | checked by URL rules and every endpoint |
+| Users | admin site | `/api/users` + *Users* pages (admin) | same as FastAPI |
+| First admin | `createsuperuser` or `ensure_admin` (env) | `python -m app.manage create-admin` or `ensure-admin` (env) | `ADMIN_USERNAME`/`ADMIN_PASSWORD` at startup |
+| Passwords | Argon2; Django validators, 10+ characters | Argon2; 10+ characters, not common/numeric/username | bcrypt; same rules as FastAPI |
+| Sign-in throttling | django-axes: account locked 15 min after 5 failures | account locked 15 min after 5 failures, address after 50 | same as FastAPI |
+| CSRF | Django CSRF | token per session, `X-CSRF-Token` header | same as FastAPI |
+| Audit log | changes and sign-ins; admin site (read-only) | changes and sign-ins; `/api/audit` + *Audit log* page | same as FastAPI |
+| Headers | CSP, HSTS (with `DJANGO_HTTPS`), X-Frame-Options, nosniff, Referrer-Policy, COOP | CSP, HSTS (production), X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy | same as FastAPI |
+| CI (GitHub Actions) | tests, `check --deploy`, migrations, pip-audit | tests, migrations, frontend build, pip-audit, npm audit | `mvn verify`, frontend build, OWASP dependency-check, npm audit |
 
 Details common to all of them:
 
@@ -104,10 +104,10 @@ comes back afterwards).
 ## Before going to production
 
 * Serve the application **over HTTPS only** (a reverse proxy or the hosting platform), and keep the production
-  settings: `DJANGO_DEBUG=false` and `DJANGO_HTTPS=true`; `APP_ENV=production` (FastAPI, Spring Boot);
-  `production.ini` (Pyramid). They make cookies `Secure` and turn on HSTS.
-* Set the secrets from a secret store, never in the repository: `DJANGO_SECRET_KEY`, `SESSION_SECRET` (Pyramid),
-  `ADMIN_PASSWORD` (only needed for the first start), database passwords.
+  settings: `DJANGO_DEBUG=false` and `DJANGO_HTTPS=true`; `APP_ENV=production` (FastAPI, Spring Boot). They make
+  cookies `Secure` and turn on HSTS.
+* Set the secrets from a secret store, never in the repository: `DJANGO_SECRET_KEY`, `ADMIN_PASSWORD` (only needed
+  for the first start), database passwords.
 * Review the roles table of the generated `README.md`; adjust the tags in the model (or the generated
   `roles.py`/`permissions.py`/`Permissions.java`).
 * Keep the dependencies up to date: the CI workflow fails on known vulnerabilities.
