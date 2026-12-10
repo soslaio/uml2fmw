@@ -5,3 +5,7 @@ recursive-include tools *.py
 include uml2fmw/config.yml
 graft uml2fmw/scaffolds
 global-exclude *.py[cod] __pycache__ .DS_Store
+# setuptools-scm adds every file tracked by git; leave out the ones that are only for working on the repository.
+exclude uml2fmw/.gitignore CLAUDE.md
+prune openspec
+prune .github

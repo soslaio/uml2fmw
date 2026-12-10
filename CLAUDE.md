@@ -23,6 +23,7 @@ pytest                                      # also generates and runs an app per
 pytest tests/test_django_mapping.py -k name # single file / single test
 python tools/build_examples.py              # rebuild examples/ and examples/README.md
 python tools/build_examples.py --check      # what test_examples_are_up_to_date runs
+python tools/release_notes.py 0.7.0         # notes of a release from CHANGES.rst (fails if undated)
 
 uml2fmw examples/library.uml --framework django       # -> generated/library/
 uml2fmw examples/library.uml --framework fastapi      # backend/ + frontend/ (React)
@@ -92,6 +93,9 @@ The pipeline is: **model file → reader → `models.Project` → framework cont
   (e.g. `pytest tests/test_examples.py -k "django and library"`).
 - After changing the example models or their builder, run `python tools/build_examples.py` so the
   `test_examples_are_up_to_date` check passes. `examples/library.uml` is hand-maintained.
-- Record user-visible changes in `CHANGES.rst`.
+- Record user-visible changes in `CHANGES.rst`, under *Unreleased*, grouped by Added/Changed/Deprecated/Removed/
+  Fixed/Security (Keep a Changelog).
+- Packaging is `pyproject.toml`; the version comes from the git tag `vX.Y.Z` (setuptools-scm), so never write a
+  version in the code. Releases: `docs/releasing.md` and `.github/workflows/release.yml`.
 - `generated/` is the default output directory and is not part of the source tree.
 - `uml2fmw/uml2pyramid.py` is a backwards-compatible wrapper around the CLI; don't add features there.

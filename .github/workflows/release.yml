@@ -1,0 +1,84 @@
+# Release of the generator, started by pushing a version tag (vX.Y.Z); see docs/releasing.md.
+#
+# build:   builds the sdist and the wheel (the version comes from the tag, through setuptools-scm), checks them and
+#          extracts the release notes from CHANGES.rst. It fails, before anything is published, when the version of
+#          the package differs from the tag or CHANGES.rst has no dated section for it.
+# pypi:    publishes to PyPI with Trusted Publishing (no token stored in the repository); needs the "pypi" environment
+#          and a trusted publisher for this workflow on pypi.org.
+# github:  creates the GitHub release with the notes and the built files.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # setuptools-scm needs the tags
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Release notes from CHANGES.rst
+        run: python tools/release_notes.py "$GITHUB_REF_NAME" -o release-notes.md
+      - name: Build
+        run: |
+          python -m pip install build twine
+          python -m build
+          python -m twine check --strict dist/*
+      - name: Check that the package version is the tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          ls dist
+          test -f "dist/uml2fmw-${version}.tar.gz" || { echo "::error::the built version is not ${version}"; exit 1; }
+          python -m pip install dist/*.whl
+          test "$(uml2fmw --version)" = "uml2fmw ${version}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            dist/
+            release-notes.md
+          if-no-files-found: error
+
+  pypi:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/uml2fmw
+    permissions:
+      id-token: write  # Trusted Publishing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  github:
+    name: GitHub release
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          prerelease=""
+          if [[ "$GITHUB_REF_NAME" =~ (a|b|rc)[0-9]+$ ]]; then prerelease="--prerelease"; fi
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file release-notes.md $prerelease

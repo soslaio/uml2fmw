@@ -1,0 +1,81 @@
+[build-system]
+requires = ["setuptools>=80", "setuptools-scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "uml2fmw"
+# The version comes from the git tag (vX.Y.Z) through setuptools-scm; see docs/releasing.md.
+dynamic = ["version"]
+description = "UML to code generator for web frameworks (Django, FastAPI + React, Spring Boot + React, Pyramid)"
+readme = "README.md"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+authors = [{ name = "soslaio" }]
+requires-python = ">=3.12"
+dependencies = [
+    "chameleon>=4.6",
+    "Jinja2>=3.1",
+    "lxml>=5.0",
+    "PyYAML>=6.0.2",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Framework :: Django",
+    "Framework :: FastAPI",
+    "Framework :: Pyramid",
+    "Programming Language :: Java",
+    "Topic :: Software Development :: Code Generators",
+]
+
+[project.optional-dependencies]
+# Needed by the tests that run the generated applications (tests/test_examples.py). Tests whose tools are missing
+# (Node.js, a JDK, Pyramid, pgserver) are skipped.
+testing = [
+    "pytest",
+    # Same range as the Django scaffold (uml2fmw/scaffolds/django/requirements.txt.u2p): the tests must run the
+    # generated applications on the Django versions users get. Change both together.
+    "django>=4.2,<6.0",
+    "dj-database-url",
+    "whitenoise",
+    "django-axes>=8",
+    "argon2-cffi",
+    "fastapi",
+    "uvicorn",
+    "SQLAlchemy>=2.0",
+    "alembic",
+    "httpx",
+    "psycopg[binary]",
+]
+pyramid = [
+    "pyramid>=2.0",
+    "pyramid_jinja2",
+    "pyramid_tm",
+    "zope.sqlalchemy",
+    "transaction",
+    "colanderalchemy",
+    "deform",
+    "waitress",
+    "webtest",
+]
+# Runs the tests of the generated applications on PostgreSQL too, on an embedded server. pgserver publishes no wheels
+# for Python 3.13+: there, point UML2FMW_TEST_POSTGRES_URL at an existing PostgreSQL server instead.
+postgres = ['pgserver; python_version < "3.13"']
+
+[project.urls]
+Homepage = "https://github.com/soslaio/uml2fmw"
+Documentation = "https://github.com/soslaio/uml2fmw/tree/main/docs"
+Changelog = "https://github.com/soslaio/uml2fmw/blob/main/CHANGES.rst"
+Issues = "https://github.com/soslaio/uml2fmw/issues"
+
+[project.scripts]
+uml2fmw = "uml2fmw.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["uml2fmw*"]
+
+# The version is read from the latest tag (v0.7.0 gives 0.7.0); between releases it is 0.7.1.devN+g<commit>.
+[tool.setuptools_scm]

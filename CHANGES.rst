@@ -1,7 +1,33 @@
-# coding=utf-8
+Changes
+=======
 
-0.6.0
------
+All notable changes to uml2fmw. The format follows `Keep a Changelog <https://keepachangelog.com/en/1.1.0/>`_ and
+the versions follow `Semantic Versioning <https://semver.org/>`_ (before 1.0, a breaking change raises the minor
+version).
+
+New entries go under *Unreleased*, grouped by Added, Changed, Deprecated, Removed, Fixed and Security, and written
+for users. A release renames *Unreleased* to ``X.Y.Z (YYYY-MM-DD)`` and pushes the tag ``vX.Y.Z``
+(see ``docs/releasing.md``).
+
+Unreleased
+----------
+
+Added
+~~~~~
+- Release workflow (``.github/workflows/release.yml``): pushing a ``vX.Y.Z`` tag builds the package, checks it,
+  publishes it to PyPI through Trusted Publishing and creates the GitHub release with the notes from this file.
+
+Changed
+~~~~~~~
+- The package is published as ``uml2fmw`` (it was named ``py2fmw``, unlike the command, the import package and the
+  repository). If ``py2fmw`` is installed, uninstall it before installing ``uml2fmw``.
+- Packaging moved from ``setup.py`` to ``pyproject.toml``; the version now comes from the git tag (setuptools-scm),
+  so it is no longer written in the code. The extras (``testing``, ``pyramid``, ``postgres``) are unchanged.
+- The ``LICENSE`` file now holds the GNU GPL v3 text, the license the package has always declared (it held the MIT
+  text by mistake). The package metadata uses the SPDX expression ``GPL-3.0-only``.
+
+0.6.0 (2026-12-10)
+------------------
 - **Breaking:** the generator now requires Python 3.12 or newer (it was 3.8). It is tested on 3.12, 3.13, 3.14 and
   3.15; pip refuses to install it on older interpreters. The generated applications are not affected.
 - Minimum versions for the required dependencies: chameleon 4.6, Jinja2 3.1, lxml 5.0 and PyYAML 6.0.2.
@@ -13,8 +39,8 @@
 - Continuous integration for the generator (``.github/workflows/tests.yml``): flake8 and the unit tests on every
   supported Python version, and the full suite, with PostgreSQL, on 3.12.
 
-0.5.0
------
+0.5.0 (2026-12-08)
+------------------
 - Security in every generated application: sign-in, role-based access control,
   user management by administrators, audit log of changes and sign-ins.
 
