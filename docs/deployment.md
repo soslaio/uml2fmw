@@ -288,9 +288,9 @@ sudo systemctl restart <package>
 
 ## Pyramid
 
-The Pyramid scaffold is legacy (Pyramid 1.7 layout, running on Pyramid 2) and has no deployment files. Its
-`production.ini` runs the application with Waitress on port 6543, uses SQLite (`sqlalchemy.url`), reads the session
-secret from `SESSION_SECRET` and only sends the session cookie over HTTPS:
+The Pyramid scaffold is legacy (it targets Pyramid 2, with the layout of the old `alchemy` scaffold) and has no
+deployment files. Its `production.ini` runs the application with Waitress on port 6543, uses SQLite
+(`sqlalchemy.url`), reads the session secret from `SESSION_SECRET` and only sends the session cookie over HTTPS:
 
 ```bash
 pip install -e .

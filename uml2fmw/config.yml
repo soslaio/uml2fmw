@@ -5,7 +5,7 @@ default_framework: pyramid
 # template system of their own (APIs) can be combined with a frontend.
 frameworks:
   pyramid:
-    scaffold: pyramid_1_7
+    scaffold: pyramid
   django:
     scaffold: django
   fastapi:

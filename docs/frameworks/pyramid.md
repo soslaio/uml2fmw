@@ -4,9 +4,9 @@
 uml2fmw model.xml --framework pyramid     # the default framework
 ```
 
-The original target of uml2fmw: a Pyramid 1.7-style application with SQLAlchemy models, colander schemas and deform
-forms for the classes with the `view_class` stereotype. It is kept for existing users; new projects should prefer
-[Django](django.md) or [FastAPI + React](fastapi-react.md).
+The original target of uml2fmw: a Pyramid 2 application (`pyramid>=2.0,<3`) with SQLAlchemy models, colander
+schemas and deform forms for the classes with the `view_class` stereotype. It is kept for existing users; new projects
+should prefer [Django](django.md) or [FastAPI + React](fastapi-react.md).
 
 The scaffold is driven by tagged values, documented (in Portuguese) in
 [Mapeamento UML-SQLAlchemy-Deform.txt](../Mapeamento%20UML-SQLAlchemy-Deform.txt):

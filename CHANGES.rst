@@ -19,6 +19,10 @@ Added
 
 Changed
 ~~~~~~~
+- Pyramid: the generated applications require ``pyramid>=2.0,<3`` (there was no upper bound), and the ``pyramid``
+  extra uses the same range. The scaffold folder is now ``uml2fmw/scaffolds/pyramid`` (it was ``pyramid_1_7``, after
+  the Pyramid 1.7 scaffold it started from); the home page and the ``.ini`` files point to the Pyramid 2
+  documentation instead of 1.7.
 - The package is published as ``uml2fmw`` (it was named ``py2fmw``, unlike the command, the import package and the
   repository). If ``py2fmw`` is installed, uninstall it before installing ``uml2fmw``.
 - Packaging moved from ``setup.py`` to ``pyproject.toml``; the version now comes from the git tag (setuptools-scm),

@@ -51,7 +51,8 @@ testing = [
     "psycopg[binary]",
 ]
 pyramid = [
-    "pyramid>=2.0",
+    # Same range as the Pyramid scaffold (uml2fmw/scaffolds/pyramid/setup.py.u2p). Change both together.
+    "pyramid>=2.0,<3",
     "pyramid_jinja2",
     "pyramid_tm",
     "zope.sqlalchemy",
