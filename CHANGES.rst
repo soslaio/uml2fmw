@@ -13,6 +13,9 @@ for users. ``python tools/release.py X.Y.Z`` prepares a release: it renames *Unr
 Unreleased
 ----------
 
+0.8.0 (2026-12-10)
+------------------
+
 Added
 ~~~~~
 - ``tools/release.py X.Y.Z`` prepares a release: it checks the repository and the changelog, dates the *Unreleased*
