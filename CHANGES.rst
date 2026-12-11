@@ -13,6 +13,9 @@ for users. ``python tools/release.py X.Y.Z`` prepares a release: it renames *Unr
 Unreleased
 ----------
 
+0.9.0 (2026-12-10)
+------------------
+
 Added
 ~~~~~
 - The name of the generated project (its folder, package and derived names) can be chosen: ``--name`` on the command
