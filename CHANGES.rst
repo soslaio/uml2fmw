@@ -55,6 +55,9 @@ Changed
 
 Fixed
 ~~~~~
+- Mermaid attributes and parameters written in UML notation (``-nome: String``, ``cadastrar(termo: String)``, and a
+  return type after a colon) were read with the name and the type swapped, so the generated forms had fields called
+  ``String`` or ``Long``. They are now read like ``String nome``.
 - Django models that inherit from an abstract class no longer take the ``verbose_name`` of the parent (the admin and
   the messages called a subclass by its parent's name), and a subclass with a ``verbose_name`` of its own keeps the
   ``ordering`` of its abstract parent, as it already did in the FastAPI, Spring Boot and React applications.

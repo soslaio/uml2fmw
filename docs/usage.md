@@ -123,7 +123,8 @@ associations:
 
 **What is read from the diagram** (see [mapping.md](mapping.md#mermaid-class-diagrams) for how each element maps):
 
-* Classes, attributes written `[visibility]Type name` (visibility is ignored) with an optional multiplicity after the
+* Classes, attributes written `[visibility]Type name` or, in UML notation, `[visibility]name: Type` (visibility is
+  ignored; the same two forms are accepted for method parameters, and the return type may follow a colon) with an optional multiplicity after the
   name (`[0..1]`, `[*]`) and `$` for static, enumerations (`<<enumeration>>` with the literals as members),
   abstract classes (`<<abstract>>`), data types stored as JSON (`<<datatype>>`) and any other annotation as a
   stereotype (`<<view_class>>`).

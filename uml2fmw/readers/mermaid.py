@@ -199,6 +199,8 @@ RELATIONSHIP = re.compile(r'^(?P<a>%s)\s*(?:"(?P<ma>[^"]*)"\s*)?(?P<arrow>%s)\s*
 ONE_LINE_MEMBER = re.compile(r'^(%s)\s*:\s*(.+)$' % NAME)
 MEMBER = re.compile(r'^(?P<visibility>[+\-#~])?\s*(?P<type>[\w.:]+)\s+(?P<name>\w+)\s*(?:\[(?P<mult>[^\]]*)\])?'
                     r'\s*(?P<static>\$)?$')
+#: UML notation of an attribute or parameter, ``name: Type`` (Mermaid accepts it as well as ``Type name``).
+UML_MEMBER = re.compile(r'^(?P<visibility>[+\-#~])?\s*(?P<name>\w+)\s*:(?!:)\s*(?P<type>[\w.:]+)\s*(?P<rest>.*)$')
 LITERAL = re.compile(r'^[+\-#~]?\s*([^\s(][^()]*?)\s*$')   # free text, as in Mermaid: "on loan"
 GENERIC = re.compile(r'\w~[^~\s]+~')   # List~int~ (a leading ~ is the package visibility)
 COLLECTIONS = ('List', 'Set', 'Collection', 'Iterable', 'Sequence', 'Array', 'ArrayList', 'LinkedList', 'HashSet',
@@ -207,7 +209,7 @@ COLLECTIONS = ('List', 'Set', 'Collection', 'Iterable', 'Sequence', 'Array', 'Ar
 COLLECTION = re.compile(r'\b(?:%s)~(?P<type>[\w.:]+)~(?:\s+(?P<name>\w+)\b)?' % '|'.join(COLLECTIONS), re.I)
 TYPE_WITH_ARGUMENTS = re.compile(r'^[+\-#~]?\s*[\w.:]+\s*\(\s*\d[\d\s,]*\)\s+\w+')   # String(50) name
 METHOD = re.compile(r'^(?P<visibility>[+\-#~])?\s*(?P<name>\w+)\s*\((?P<parameters>[^()]*)\)\s*(?P<static>\$)?'
-                    r'(?P<abstract>\*)?\s*(?P<returns>[\w.:]+(?:\s*\[[^\]]*\])?)?\s*(?P<static_after>\$)?'
+                    r'(?P<abstract>\*)?\s*(?::\s*)?(?P<returns>[\w.:]+(?:\s*\[[^\]]*\])?)?\s*(?P<static_after>\$)?'
                     r'(?P<abstract_after>\*)?$')
 PARAMETER = re.compile(r'^(?:(?P<type>[\w.:]+)\s+)?(?P<name>\w+)\s*(?:\[(?P<mult>[^\]]*)\])?$')
 RETURN_TYPE = re.compile(r'^(?P<type>[\w.:]+)\s*(?:\[(?P<mult>[^\]]*)\])?$')
@@ -427,6 +429,8 @@ class DiagramReader(object):
         return None, None
 
     def parameter(self, line, text, number, enumerations, datatypes, direction='in'):
+        if direction == 'in':
+            text = self.uml_style(text)
         found = (RETURN_TYPE if direction == 'return' else PARAMETER).match(text)
         if found is None:
             self.fail(line, 'invalid parameter "%s" of a method. Write it as "Type name" or "name".' % text)
@@ -436,6 +440,15 @@ class DiagramReader(object):
         name = 'return' if direction == 'return' else found.group('name')
         return Parameter(name=name, attr_type=type_name, type_id=type_id, type_kind=kind, lower=lower, upper=upper,
                          direction=direction)
+
+    @staticmethod
+    def uml_style(text):
+        """Write ``[+-#~]name: Type [multiplicity]`` as ``[+-#~]Type name [multiplicity]``."""
+        found = UML_MEMBER.match(text)
+        if found is None:
+            return text
+        return ('%s%s %s %s' % (found.group('visibility') or '', found.group('type'), found.group('name'),
+                                found.group('rest'))).strip()
 
     @staticmethod
     def collections(text):
@@ -464,7 +477,7 @@ class DiagramReader(object):
             is_abstract=bool(found.group('abstract') or found.group('abstract_after')))
 
     def attribute(self, info, line, text, enumerations, datatypes=()):
-        text = self.collections(text)
+        text = self.uml_style(self.collections(text))
         if GENERIC.search(text):
             self.fail(line, 'generics (~T~) are not supported, except collections such as List~Type~: "%s"' % text)
         if TYPE_WITH_ARGUMENTS.match(text):

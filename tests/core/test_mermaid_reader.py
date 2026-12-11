@@ -292,7 +292,7 @@ def test_dotted_relations_are_ignored_with_a_warning(line, caplog):
     ('class Square~Shape~', r'line 3: generic classes'),
     ('namespace Sales {\n  class A\n}', r'line 3: namespaces are not supported'),
     ('class A {\n  title\n}', r'line 4: attribute "title" has no type; write it as "Type title"'),
-    ('class A {\n  +title : String\n}', r'line 4: not an attribute'),
+    ('class A {\n  +title : String = 1\n}', r'line 4: not an attribute'),
     ('class A\nthis is not mermaid', r'line 4: not recognized: "this is not mermaid"'),
     ('class Status {\n  <<enumeration>>\n  draft()\n}', r'line 5: "draft\(\)" is not a literal'),
     ('class Status {\n  <<enumeration>>\n  a\n}\nclass B\nStatus --> B', r'line 8: Status is an enumeration or a data'),
@@ -611,3 +611,35 @@ def test_generated_applications_are_the_same_after_a_round_trip(tmp_path, monkey
     assert sorted(again) == sorted(original)
     # Only the README names the format the model was read from.
     assert sorted(p for p in original if original[p] != again[p] and not p.endswith('README.md')) == []
+
+
+def test_uml_notation_name_colon_type_is_read_like_type_name():
+    project = read(diagram('''
+        class Usuario {
+            -id: Long
+            -nome: String
+            +dataCriacao : DateTime
+            +tags: List~String~
+            +apelido: String [0..1]
+            +cadastrar(termo: String, traducao: String) Palavra
+            +listar() : List~Palavra~
+            +remover(palavraId: Long) void
+        }
+        class Palavra
+    '''))
+    classe = project.classes.find('name', 'Usuario')
+    attributes = dict((a.name, a) for a in classe.attributes)
+    found = [(a.name, a.attr_type) for a in classe.attributes]
+    assert found[:3] == [('id', 'Long'), ('nome', 'String'), ('dataCriacao', 'DateTime')]
+    assert attributes['tags'].upper == MANY and attributes['apelido'].lower == 0
+    operations = dict((o.name, o) for o in classe.operations)
+    parameters = [(p.name, p.attr_type) for p in operations['cadastrar'].parameters]
+    assert parameters == [('termo', 'String'), ('traducao', 'String')]
+    assert operations['cadastrar'].return_type.attr_type == 'Palavra'
+    assert operations['listar'].return_type.attr_type == 'Palavra' and operations['listar'].return_type.upper == MANY
+    assert [(p.name, p.attr_type) for p in operations['remover'].parameters] == [('palavraId', 'Long')]
+
+
+def test_namespaced_types_are_not_mistaken_for_uml_notation():
+    classe = read(diagram('class A {\n a::B thing\n }')).classes.find('name', 'A')
+    assert [(a.name, a.attr_type) for a in classe.attributes] == [('thing', 'a::B')]
