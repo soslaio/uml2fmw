@@ -15,6 +15,11 @@ Unreleased
 
 Added
 ~~~~~
+- The name of the generated project (its folder, package and derived names) can be chosen: ``--name`` on the command
+  line, or ``package`` in the model (the ``yaml uml2fmw`` block of a Markdown model, the ``package`` tagged value of
+  an XMI or Visual Paradigm model). In a terminal, uml2fmw also shows the name it derived from the model and lets you
+  accept it or type another; scripts, CI and ``-q`` are never asked. Invalid names (characters, more than 30
+  characters, keywords, names the application uses) are rejected with the reason.
 - The operations (methods) of a UML class become methods of the generated model class in Django, FastAPI and Spring
   Boot, with typed parameters and return values, ``static`` support and the documentation as docstring/Javadoc. Each
   method only raises ``NotImplementedError`` (Python) or ``UnsupportedOperationException`` (Java) saying that it is not
@@ -28,6 +33,11 @@ Added
 
 Changed
 ~~~~~~~
+- The name of the generated project derived from the model name is now at most 30 characters: words that say nothing
+  (``de``, ``of``, ``diagram``, ``uml``...) and then the last words are dropped (``Sistema de Anotação de Vocabulário
+  de Inglês Diagrama UML`` gives ``sistema_anotacao_vocabulario``). This also keeps the Django table names under the
+  PostgreSQL limit. A model with a longer name is generated in a new folder: use ``--name`` or ``package`` to keep the
+  old one.
 - Operations in XMI and Visual Paradigm models, which used to be ignored, now generate methods.
 - A method in a Mermaid class no longer makes reading the model fail. Generics in a method (``~T~``) are still
   rejected, with the line.

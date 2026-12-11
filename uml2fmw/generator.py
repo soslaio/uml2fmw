@@ -16,7 +16,7 @@ from chameleon import PageTemplate
 
 from .models.project import Project
 from .targets import TARGETS, frameworks, frontends, template_context
-from .utils import PACKAGE_DIR, read_yaml, short_dir
+from .utils import MAX_PACKAGE_LENGTH, PACKAGE_DIR, check_package_name, read_yaml, short_dir, snake_case
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ class Generator(object):
     """Generates the application of a framework (and, optionally, a frontend) from a UML model."""
 
     def __init__(self, model_file, framework=None, output_dir='generated', config_file=CONFIG_FILE, force=False,
-                 frontend=None, options=None, diagram=None):
+                 frontend=None, options=None, diagram=None, name=None):
         self.model_file = model_file
         self.diagram = diagram  # class diagram of a Markdown model (position or title)
         self.force = force
@@ -61,6 +61,33 @@ class Generator(object):
         self._check_options()
         self.output_dir = os.path.abspath(output_dir)
         self.project = Project.from_file(model_file, diagram=diagram)
+        self._choose_name(name)
+
+    @property
+    def has_chosen_name(self):
+        """Whether the name of the project was chosen (command line or model) instead of derived from the model."""
+        return bool(self.project.package_name)
+
+    def _choose_name(self, name):
+        """Name of the generated project: ``name`` (command line), else the ``package`` tagged value of the model."""
+        source = 'The project name'
+        if not name:
+            name = self.project.tagged_values.value('package')
+            source = 'The "package" of the model'
+        if not name:
+            derived = snake_case(self.project.name)
+            if derived and self.project.package != derived and len(derived) > MAX_PACKAGE_LENGTH:
+                logger.info('"%s" is too long for the name of a project: using "%s" (choose another with --name or '
+                            'the "package" of the model).', derived, self.project.package)
+            return
+        reason = check_package_name(name)
+        if reason:
+            raise GeneratorError('%s "%s" is not accepted: %s.' % (source, name, reason))
+        self.project.package_name = name
+
+    def choose_name(self, name):
+        """Choose the name of the project after reading the model (e.g. the answer to the question of the CLI)."""
+        self._choose_name(name)
 
     def _frontend(self, target, frontend):
         if frontend is None:

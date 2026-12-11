@@ -157,3 +157,89 @@ def test_cli_unsupported_diagram_syntax_exits_with_the_line(tmp_path, caplog):
     path.write_text('```mermaid\nclassDiagram\n  class A {\n    title\n  }\n```\n', encoding='utf-8')
     assert main([str(path), '-o', str(tmp_path / 'out')]) == 2
     assert '"bad.md", line 4: attribute "title" has no type' in caplog.text
+
+
+LONG_MODEL = ('# Sistema de Anotação de Vocabulário de Inglês Diagrama UML\n\n'
+              '```mermaid\nclassDiagram\n    class Word {\n        +String text\n    }\n```\n')
+
+
+@pytest.fixture
+def long_model(tmp_path):
+    path = tmp_path / 'long.md'
+    path.write_text(LONG_MODEL, encoding='utf-8')
+    return str(path)
+
+
+def terminal(monkeypatch, answers):
+    """Pretend to be in a terminal whose user types ``answers`` (a list; an exception is raised when reached)."""
+    typed = []
+    monkeypatch.setattr(sys.stdin, 'isatty', lambda: True)
+    monkeypatch.setattr(sys.stdout, 'isatty', lambda: True)
+
+    def ask(prompt):
+        typed.append(prompt)
+        answer = answers.pop(0)
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+    monkeypatch.setattr('builtins.input', ask)
+    return typed
+
+
+def test_cli_name_option_names_the_folder(tmp_path, long_model):
+    out = tmp_path / 'out'
+    assert main([long_model, '-o', str(out), '--name', 'vocabulario']) == 0
+    assert os.path.isdir(str(out / 'vocabulario' / 'vocabulario'))
+
+
+def test_cli_rejects_an_invalid_name_without_writing(tmp_path, long_model, caplog):
+    out = tmp_path / 'out'
+    assert main([long_model, '-o', str(out), '--name', 'x' * 31]) == 2
+    assert 'limit is 30' in caplog.text and not out.exists()
+
+
+def test_cli_derives_a_short_name_and_logs_it_without_a_terminal(tmp_path, long_model, caplog, monkeypatch):
+    caplog.set_level('INFO')
+    typed = terminal(monkeypatch, [])
+    monkeypatch.setattr(sys.stdin, 'isatty', lambda: False)
+    assert main([long_model, '-o', str(tmp_path / 'out')]) == 0
+    assert typed == []
+    assert os.path.isdir(str(tmp_path / 'out' / 'sistema_anotacao_vocabulario'))
+    assert 'is too long for the name of a project: using "sistema_anotacao_vocabulario"' in caplog.text
+
+
+def test_cli_suggests_the_name_and_enter_accepts_it(tmp_path, long_model, monkeypatch):
+    typed = terminal(monkeypatch, [''])
+    assert main([long_model, '-o', str(tmp_path / 'out')]) == 0
+    assert typed == ['Project name [sistema_anotacao_vocabulario]: ']
+    assert os.path.isdir(str(tmp_path / 'out' / 'sistema_anotacao_vocabulario'))
+
+
+def test_cli_uses_the_name_typed_after_explaining_an_invalid_one(tmp_path, long_model, monkeypatch, capsys):
+    terminal(monkeypatch, ['x' * 31, 'Meu Projeto', 'vocabulario'])
+    assert main([long_model, '-o', str(tmp_path / 'out')]) == 0
+    shown = capsys.readouterr().out
+    assert 'the limit is 30' in shown and 'lowercase' in shown
+    assert os.path.isdir(str(tmp_path / 'out' / 'vocabulario'))
+
+
+@pytest.mark.parametrize('flags', [['--quiet'], ['--name', 'vocabulario']])
+def test_cli_does_not_ask_with_quiet_or_a_name(tmp_path, long_model, monkeypatch, flags):
+    typed = terminal(monkeypatch, [])
+    assert main([long_model, '-o', str(tmp_path / 'out')] + flags) == 0
+    assert typed == []
+
+
+def test_cli_does_not_ask_when_the_model_sets_the_name(tmp_path, monkeypatch):
+    path = tmp_path / 'named.md'
+    path.write_text(LONG_MODEL + '\n```yaml uml2fmw\npackage: palavras\n```\n', encoding='utf-8')
+    typed = terminal(monkeypatch, [])
+    assert main([str(path), '-o', str(tmp_path / 'out')]) == 0
+    assert typed == [] and os.path.isdir(str(tmp_path / 'out' / 'palavras'))
+
+
+@pytest.mark.parametrize('interrupt', [EOFError(), KeyboardInterrupt()])
+def test_cli_stops_without_generating_when_the_question_is_cancelled(tmp_path, long_model, monkeypatch, interrupt):
+    terminal(monkeypatch, [interrupt])
+    assert main([long_model, '-o', str(tmp_path / 'out')]) == 130
+    assert not (tmp_path / 'out').exists()

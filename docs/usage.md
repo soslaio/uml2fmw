@@ -34,7 +34,7 @@ folder has twelve more models of different kinds of systems, and a model written
 
 ```
 uml2fmw MODEL_FILE [--framework {django,fastapi,spring}] [--frontend {react,none}]
-                   [--diagram N_OR_TITLE] [--output DIR] [--force] [--compile] [--show-code] [--show-object]
+                   [--diagram N_OR_TITLE] [--name NAME] [--output DIR] [--force] [--compile] [--show-code] [--show-object]
                    [-v | -q] [--version] [--java-package PACKAGE]
 ```
 
@@ -45,6 +45,7 @@ uml2fmw MODEL_FILE [--framework {django,fastapi,spring}] [--frontend {react,none
 | `--frontend` | For the API frameworks (`fastapi`, `spring`): `react` (default) or `none` (API only) |
 | `--diagram` | Only for Markdown models with more than one class diagram: its position (starting at 1) or its title |
 | `--java-package` | Only for `spring`: Java package of the application, e.g. `org.acme.library`. Default: `com.example.<package>` |
+| `-n`, `--name NAME` | Name of the generated project: its folder, Python package and everything derived from them (database, containers, Django application label). Lowercase letters, digits and underscores, starting with a letter, at most 30 characters. Default: derived from the model name; a terminal is asked to confirm it |
 | `-o`, `--output DIR` | Folder where the application folder is created. Default: `./generated` |
 | `--force` | Replace the application folder even if it wasn't created by uml2fmw |
 | `--compile` | Check the syntax of the generated Python files |
@@ -52,8 +53,18 @@ uml2fmw MODEL_FILE [--framework {django,fastapi,spring}] [--frontend {react,none
 | `--show-object` | Print the classes read from the model (useful to check how a model is understood) |
 | `-v` / `-q` | More / less output |
 
-The application is written to `<output>/<package>`, `<package>` being the model name in snake_case (`Online Store`
--> `online_store`). Generating again **deletes and recreates that folder**; folders not created by uml2fmw (they have
+The application is written to `<output>/<package>`, `<package>` being the name of the project. Unless you choose it,
+it is derived from the model name in snake_case (`Online Store` -> `online_store`); a name longer than 30 characters
+is shortened, dropping first the words that say nothing (`de`, `of`, `diagram`, `uml`...) and then the last words
+(`Sistema de Anotação de Vocabulário de Inglês Diagrama UML` -> `sistema_anotacao_vocabulario`), and the shortened
+name is logged. The limit keeps `<package>_<model>` table names under the 63 characters of PostgreSQL.
+
+To choose the name, give `--name`, or set `package` in the model (the `yaml uml2fmw` block of a Markdown model, or the
+`package` tagged value of the model in XMI and Visual Paradigm), so that every generation uses the same name; `--name`
+wins over the model. When neither is given and uml2fmw runs in a terminal (and without `-q`), it shows the derived
+name and lets you press Enter to accept it or type another; scripts and CI are never asked. A name that is not valid
+(characters, length, Python keyword, standard library module such as `email`, or a name the application uses, such as
+`django` or `tests`) is rejected with the reason, never changed silently. Generating again **deletes and recreates that folder**; folders not created by uml2fmw (they have
 no `.uml2fmw` file) are never deleted unless `--force` is given.
 
 Exit codes: `0` success, `1` `--compile` found errors, `2` invalid input (unknown format, unreadable file...).
@@ -155,6 +166,7 @@ association, so they go in a fenced block with the info string `yaml uml2fmw`, r
 | Key | Meaning |
 | --- | --- |
 | `project`, `author`, `documentation` | Name (default: the diagram title, the first `# heading` or the file name), author and description of the model |
+| `package` | Name of the generated project (folder and package), instead of the one derived from the model name: see [usage](#command-line) |
 | `roles`, `view_roles`, `create_roles`, `update_roles`, `delete_roles` | As in [security.md](security.md) |
 | `classes` | By class name: `documentation`, `stereotypes` (a list), `attributes` (by attribute name: `documentation`, `stereotypes` and tagged values) and, for the other keys, class tagged values (`db_table`, `ordering`...). An enumeration accepts `documentation` |
 | `associations` | By `Source.role` (the class the arrow starts from and its label) or `Source->Target` for an association without label: `inverse` (the role name of the source end, which becomes `related_name`), `documentation`, `stereotypes` and tagged values (`on_delete`...) |

@@ -9,6 +9,7 @@ from . import __version__
 from .generator import Generator, GeneratorError, available_frameworks, available_frontends
 from .readers import UnsupportedFormatError, UnsupportedXmiError
 from .targets import TARGETS
+from .utils import check_package_name
 
 logger = logging.getLogger('uml2fmw')
 
@@ -34,6 +35,10 @@ def build_parser():
     parser.add_argument('--frontend', choices=available_frontends(),
                         help='Frontend generated with API frameworks such as fastapi (default: react; '
                              '"none" generates only the API).')
+    parser.add_argument('-n', '--name', metavar='NAME',
+                        help='Name of the generated project: its folder, Python package and the names derived '
+                             'from them (lowercase letters, digits and underscores, at most 30 characters). '
+                             'Default: derived from the name of the model; a terminal is asked to confirm it.')
     parser.add_argument('-o', '--output', default='generated', metavar='DIR',
                         help='Directory where the application folder is created (default: ./generated).')
     parser.add_argument('--force', action='store_true',
@@ -77,11 +82,31 @@ def compile_files(genfiles_and_codes):
     return failed
 
 
+def ask_name(suggestion, ask=None, show=print):
+    """Ask for the name of the project: Enter keeps ``suggestion``; an invalid answer is explained and asked again."""
+    ask = ask or input
+    while True:
+        answer = ask('Project name [%s]: ' % suggestion).strip() or suggestion
+        reason = check_package_name(answer)
+        if reason is None:
+            return answer
+        show('"%s" is not accepted: %s.' % (answer, reason))
+
+
+def can_ask(args):
+    """Questions are only asked to a person: with a terminal, and not when ``--quiet`` or ``--name`` were given."""
+    return (not args.quiet and not args.name and sys.stdin is not None and sys.stdin.isatty()
+            and sys.stdout.isatty())
+
+
 def run(args):
     logger.info('Reading "%s".', args.model_file)
     generator = Generator(args.model_file, framework=args.framework, output_dir=args.output, force=args.force,
-                          frontend=args.frontend, options=target_options(args), diagram=args.diagram)
+                          frontend=args.frontend, options=target_options(args), diagram=args.diagram,
+                          name=args.name)
     project = generator.project
+    if can_ask(args) and not generator.has_chosen_name:
+        generator.choose_name(ask_name(project.package))
     logger.info('%s model "%s": %d classes, %d associations, %d enumerations.', project.source_format,
                 project.name, len(project.classes), len(project.associations), len(project.enumerations))
 
@@ -111,6 +136,9 @@ def main(argv=None):
     logging.basicConfig(level=level, format=LOG_FORMAT, stream=sys.stdout)
     try:
         return run(args)
+    except (EOFError, KeyboardInterrupt):  # the question was not answered
+        logger.error('Cancelled.')
+        return 130
     except (GeneratorError, UnsupportedFormatError, UnsupportedXmiError, OSError, ValueError) as error:
         logger.error('%s', error)
         return 2

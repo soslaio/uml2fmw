@@ -5,7 +5,8 @@ import pytest
 
 from uml2fmw.containers import DictBase, ListBase
 from uml2fmw.models import parse_multiplicity
-from uml2fmw.utils import humanize, identifier, package_name, parse_bool, pascal_case, snake_case
+from uml2fmw.utils import (MAX_PACKAGE_LENGTH, check_package_name, humanize, identifier, package_name, parse_bool,
+                           pascal_case, snake_case)
 
 
 def test_dict_base_iterates_over_values_and_filters():
@@ -65,3 +66,28 @@ def test_parse_multiplicity(text, expected):
 
 def test_parse_bool():
     assert parse_bool('True') is True and parse_bool('false') is False and parse_bool('maybe') is None
+
+
+def test_long_package_names_are_shortened_without_the_words_that_say_nothing():
+    name = package_name('Sistema de Anotação de Vocabulário de Inglês Diagrama UML')
+    assert name == 'sistema_anotacao_vocabulario'
+    assert package_name('Library') == 'library' and package_name('Order Management') == 'order_management'
+    assert package_name('Uma Coisa Muito Mas Muito Longa Mesmo Sim Sim') == 'coisa_muito_mas_muito_longa'
+
+
+def test_a_single_very_long_word_is_cut_and_the_suffix_counts_in_the_limit():
+    assert package_name('x' * 80) == 'x' * MAX_PACKAGE_LENGTH
+    reserved = package_name('email')
+    assert reserved == 'email_app'
+    assert len(package_name('2' + 'a' * 80)) <= MAX_PACKAGE_LENGTH
+
+
+@pytest.mark.parametrize('name, reason', [
+    ('Meu Projeto', 'lowercase'), ('2fast', 'lowercase'), ('', 'lowercase'), ('a' * 31, '31 characters'),
+    ('class', 'keyword'), ('email', 'standard library'), ('django', 'generated applications')])
+def test_check_package_name_says_why_a_name_is_rejected(name, reason):
+    assert reason in check_package_name(name)
+
+
+def test_check_package_name_accepts_valid_names():
+    assert check_package_name('vocabulario') is None and check_package_name('a' * MAX_PACKAGE_LENGTH) is None

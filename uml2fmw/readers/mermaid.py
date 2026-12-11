@@ -32,7 +32,7 @@ FORMAT_NAME = 'Mermaid class diagram'
 #: Keys of the metadata block that are not tagged values of the model.
 MODEL_KEYS = ('project', 'author', 'documentation', 'classes', 'associations')
 #: Tagged values of the model that the metadata block accepts.
-MODEL_TAGGED_VALUES = ('roles', 'view_roles', 'create_roles', 'update_roles', 'delete_roles')
+MODEL_TAGGED_VALUES = ('roles', 'view_roles', 'create_roles', 'update_roles', 'delete_roles', 'package')
 #: Keys of a class that are not tagged values.
 CLASS_KEYS = ('documentation', 'stereotypes', 'attributes')
 #: Keys of an attribute that are not tagged values.

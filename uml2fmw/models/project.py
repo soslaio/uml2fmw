@@ -31,6 +31,7 @@ class Project(Base):
         super(Project, self).__init__(id=name, name=name, documentation=documentation)
         self.author = author or ''
         self.source_format = source_format
+        self.package_name = None  # name chosen by the user for the generated project (see ``package``)
         self.tagged_values = tagged_values if tagged_values is not None else TaggedValues()
         self.classes = classes if isinstance(classes, Classes) else Classes(classes)
         self.associations = associations if isinstance(associations, Associations) else Associations(associations)
@@ -53,8 +54,8 @@ class Project(Base):
 
     @property
     def package(self):
-        """Name of the generated Python package."""
-        return package_name(self.name)
+        """Name of the generated Python package: the chosen ``package_name``, else derived from the model name."""
+        return self.package_name or package_name(self.name)
 
     # ------------------------------------------------------------------ linking
     def _link(self):

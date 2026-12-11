@@ -100,11 +100,11 @@ def run(args, cwd, env=None, timeout=600):
     return result.stdout + result.stderr
 
 
-def generate(example, framework, output, frontend=None, options=None, diagram=None):
+def generate(example, framework, output, frontend=None, options=None, diagram=None, name=None):
     """Generate an example (a name in ``examples/`` or the path of a model) and return the generator."""
     model = example if os.path.isabs(example) else os.path.join(EXAMPLES_DIR, example)
     generator = Generator(model, framework=framework, output_dir=str(output), frontend=frontend, options=options,
-                          diagram=diagram)
+                          diagram=diagram, name=name)
     generator.generate()
     return generator
 
