@@ -38,7 +38,7 @@ Then follow the `README.md` of the generated application. For Django:
 ```bash
 cd generated/library
 pip install -r requirements.txt
-python manage.py makemigrations library && python manage.py migrate
+python manage.py migrate
 python manage.py createsuperuser                     # the first administrator
 python manage.py runserver                           # http://127.0.0.1:8000/
 ```
@@ -48,7 +48,7 @@ For FastAPI + React:
 ```bash
 cd generated/library/backend
 pip install -r requirements-dev.txt
-alembic revision --autogenerate -m "initial" && alembic upgrade head
+alembic upgrade head
 python -m app.manage create-admin admin              # the first administrator
 uvicorn app.main:app --reload                        # API: http://127.0.0.1:8000/docs
 cd ../frontend && npm install && npm run dev         # UI:  http://localhost:5173/

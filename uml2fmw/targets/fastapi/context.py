@@ -24,6 +24,7 @@ from ...mapping.api import DEFAULT_LENGTHS, ON_DELETE_SQL, POSITIVE_FIELDS, ApiE
 from ...mapping.python import docstring, method_source, py_literal
 from ...mapping.schema import Choices, Default, format_literal, pluralize
 from ...utils import pascal_case
+from .migration import InitialMigration
 
 #: Field type -> (SQLAlchemy type, Python type, TypeScript type, form input).
 TYPES = {
@@ -387,12 +388,7 @@ class FastApiEntity(ApiEntity):
     @property
     def ordering(self):
         """Sources of the ORDER BY expressions of the list endpoint."""
-        names = self.meta('ordering') or []
-        if not names:
-            for ancestor in self.ancestors:
-                names = ancestor.meta('ordering') or []
-                if names:
-                    break
+        names = self.ordering_names
         available = dict((f.name, f) for f in self.all_fields)
         result = []
         for name in names:
@@ -461,6 +457,11 @@ class FastApiApp(ApiSchema):
             sources += [f.create_declaration for f in model.create_fields]
             sources += [f.update_declaration for f in model.update_fields] + model.read_lines
         return self._used(sources, ['datetime', 'decimal'])
+
+    @property
+    def initial_migration(self):
+        """The tables of the application as the operations of its first Alembic revision."""
+        return InitialMigration(self)
 
     @property
     def uses_enums(self):

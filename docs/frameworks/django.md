@@ -16,7 +16,6 @@ cd generated/<package>
 python -m venv .venv
 source .venv/bin/activate                  # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python manage.py makemigrations <package>  # creates the first migration
 python manage.py migrate                   # creates the tables (SQLite file db.sqlite3) and the role groups
 python manage.py createsuperuser           # the first administrator
 python manage.py runserver
@@ -53,7 +52,7 @@ python manage.py runserver
     templates/<package>/   generic templates shared by every model
     static/<package>/      stylesheet
     tests.py               tests of the pages, the permissions of each role, sign-in and the admin
-    migrations/            empty until you run makemigrations
+    migrations/            0001_initial.py, the initial migration (commit it); later changes need makemigrations
 ```
 
 ## Pages
@@ -106,8 +105,9 @@ The generated code is a starting point: edit it freely, but keep in mind that ge
 
 1. Generate the application and commit it to its own repository.
 2. Customize it there.
-3. When the UML model changes, generate it again into a temporary folder and merge the differences (or copy the new
-   `models.py` and run `makemigrations`).
+3. When the UML model changes, generate it again into a temporary folder and merge the differences: copy the new
+   `models.py` and run `makemigrations` to get the migration of the change, and keep your own `migrations/` folder
+   (the generated `0001_initial.py` describes the whole model, not the change).
 
 Common changes:
 

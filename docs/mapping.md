@@ -43,6 +43,11 @@ Class tagged values:
 | `ordering` (e.g. `-createdAt, title`) | `ordering = ['-created_at', 'title']` (unknown fields are dropped) |
 | `view_roles`, `create_roles`, `update_roles`, `delete_roles` | Roles allowed to do each action (all frameworks; see [security.md](security.md)) |
 
+A subclass takes the **ordering** of its nearest ancestor that has one (abstract or concrete) when it has none of its
+own, in every framework (the Django `Meta` of each model writes it explicitly, so a class with a `verbose_name` of
+its own does not lose it). **Names** (`verbose_name`, `verbose_name_plural`, `title`) are never inherited: a subclass
+is called by its own name even when its abstract parent has a `verbose_name`.
+
 Names used by the generated applications themselves are avoided: classes named `UserAccount`, `UserRole`,
 `UserSession`, `LoginAttempt`, `AuditLogEntry`, `ObjectRef` or `Paginated` are renamed (with a warning), tables
 named like the tables of users, sessions, the audit log or the migration tools (`auth_user`, `auth_session`,

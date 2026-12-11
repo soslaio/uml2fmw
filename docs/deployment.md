@@ -21,8 +21,9 @@ Go through this list whatever the method (see also [security.md](security.md#bef
 - [ ] **First administrator.** Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` (a long, unique password) for the first
   start: the Docker images create that administrator when the database has none. Other users are created by the
   administrators (Django admin site, *Users* page of the React interface).
-- [ ] **Migrations are committed.** Django: `python manage.py makemigrations <package>`. FastAPI:
-  `alembic revision --autogenerate -m "initial"` in `backend/`. Spring Boot: the Flyway migrations are generated
+- [ ] **Migrations are committed.** Django: the initial migration is generated; create later ones with
+  `python manage.py makemigrations <package>`. FastAPI: the initial revision is generated; create later ones with
+  `alembic revision --autogenerate -m "describe the change"` in `backend/`. Spring Boot: the Flyway migrations are generated
   (`backend/src/main/resources/db/migration/`). The containers apply them when they start.
 - [ ] **Secrets.** A long random `DJANGO_SECRET_KEY` (Django; required when `DJANGO_DEBUG` is false), a strong
   database password and the administrator password, kept out of version control (`.env` is in `.gitignore`).

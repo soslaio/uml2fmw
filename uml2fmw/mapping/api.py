@@ -206,12 +206,7 @@ class ApiEntity(Entity):
     @property
     def ordering_fields(self):
         """[(field, descending)] of the list endpoint (empty: by primary key)."""
-        names = self.meta('ordering') or []
-        if not names:
-            for ancestor in self.ancestors:
-                names = ancestor.meta('ordering') or []
-                if names:
-                    break
+        names = self.ordering_names
         available = dict((f.name, f) for f in self.all_fields)
         result = []
         for name in names:

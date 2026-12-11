@@ -28,7 +28,6 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate                       # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-alembic revision --autogenerate -m "initial"    # creates the first migration (once)
 alembic upgrade head                            # creates/updates the tables (SQLite file backend/app.db)
 python -m app.manage create-admin admin         # the first administrator (asks for a password)
 uvicorn app.main:app --reload
@@ -55,7 +54,9 @@ Open http://localhost:5173 and sign in. The development server forwards `/api` t
 
 ### Changing the models
 
-Edit `backend/app/models.py`, then create and apply a migration:
+The migration of the first version of the models comes with the application
+(`backend/migrations/versions/0001_initial.py`): commit it. When you edit `backend/app/models.py`, create and apply
+the migration of the change:
 
 ```bash
 cd backend
@@ -63,7 +64,9 @@ alembic revision --autogenerate -m "describe the change"
 alembic upgrade head
 ```
 
-Commit the files in `backend/migrations/versions/`: they are applied when the application is deployed.
+Review and commit the new file in `backend/migrations/versions/`: the migrations are applied when the application is
+deployed. Generating the application again replaces the whole folder, migrations included: do not generate over a
+project that already has its own migrations.
 
 ## Users and roles
 
@@ -162,7 +165,6 @@ docker compose up --build
 ```
 
 The container applies the migrations (`alembic upgrade head`) and creates the administrator from `ADMIN_USERNAME`
-and `ADMIN_PASSWORD` (if there is none) when it starts, so create the first migration before building the image
-(see *Development*). Serve it over HTTPS: the session cookie is `Secure` in production. See the uml2fmw
+and `ADMIN_PASSWORD` (if there is none) when it starts, so the application works from the first run. Serve it over HTTPS: the session cookie is `Secure` in production. See the uml2fmw
 documentation (`docs/deployment.md` and `docs/security.md`) for other options (Linux server with systemd and
 Nginx, hosting platforms) and a production checklist.

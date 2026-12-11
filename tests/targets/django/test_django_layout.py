@@ -3,7 +3,7 @@
 
 import os
 
-from support import LIBRARY_XMI, OPERATIONS_MD, all_files, generate_codes
+from support import LIBRARY_XMI, MIGRATIONS_MD, OPERATIONS_MD, all_files, generate_codes
 
 
 def test_django_layout(tmp_path):
@@ -70,3 +70,21 @@ def test_django_operations_do_not_change_the_application(tmp_path):
     assert different == [os.path.join('operations', 'models.py')]
     readme = open(os.path.join(with_methods.destination, 'README.md'), encoding='utf-8').read()
     assert 'Operation "Loan.save" is not generated' in readme
+
+
+def test_django_models_write_their_meta_so_that_nothing_is_copied_from_an_abstract_parent(tmp_path):
+    generator, codes = generate_codes(MIGRATIONS_MD, 'django', tmp_path)
+    models = codes[os.path.join(generator.destination, 'hard_cases', 'models.py')]
+
+    def body(name):
+        return models.split('class %s(' % name)[1].split('\n\n\nclass ')[0]
+
+    # Ordering of the abstract parent, but not its name.
+    assert "    class Meta:\n        ordering = ['note']" in body('Task') and 'verbose_name' not in body('Task')
+    # Own name, and the ordering of the abstract parent that the class would lose with a Meta of its own.
+    assert "ordering = ['note']\n        verbose_name = 'ledger account'" in body('Account')
+    # A concrete child of an abstract class always has a Meta, even without options.
+    assert '    class Meta:\n        pass' in body('Receipt')
+    # Concrete parent: its ordering is written in the child; classes with nothing to say have no Meta.
+    assert "ordering = ['name']" in body('Employee') and 'class Meta' not in body('Tag')
+    assert "ordering = ['note']" in body('Auditable') and 'abstract = True' in body('Auditable')

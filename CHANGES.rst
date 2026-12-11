@@ -31,6 +31,26 @@ Changed
 - Operations in XMI and Visual Paradigm models, which used to be ignored, now generate methods.
 - A method in a Mermaid class no longer makes reading the model fail. Generics in a method (``~T~``) are still
   rejected, with the line.
+- Django projects now include their initial migration (``<package>/migrations/0001_initial.py``). The application
+  starts with ``python manage.py migrate`` or ``docker compose up`` without running ``makemigrations`` first, which
+  used to leave the database without the tables of the model (every page failed with a database error). Create the
+  migrations of later changes to the models with ``makemigrations``; generating the project again still replaces the
+  whole folder, migrations included.
+- FastAPI projects now include their initial Alembic revision (``backend/migrations/versions/0001_initial.py``). The
+  application starts with ``alembic upgrade head`` or ``docker compose up`` without running
+  ``alembic revision --autogenerate`` first, which used to start the container without any table (the tables of the
+  model, sign-in and auditing). The revision matches the models (``alembic check`` finds nothing to migrate); create
+  the revisions of later changes with ``alembic revision --autogenerate``. Generating the project again still
+  replaces the whole folder, migrations included.
+
+Fixed
+~~~~~
+- Django models that inherit from an abstract class no longer take the ``verbose_name`` of the parent (the admin and
+  the messages called a subclass by its parent's name), and a subclass with a ``verbose_name`` of its own keeps the
+  ``ordering`` of its abstract parent, as it already did in the FastAPI, Spring Boot and React applications.
+  Generating a project again changes the names and the order of those models.
+- The ``makemigrations --check`` step of the CI workflow of a new Django project no longer fails because the
+  migrations were missing.
 
 0.8.0 (2026-12-10)
 ------------------

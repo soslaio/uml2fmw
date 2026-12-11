@@ -1,0 +1,21 @@
+# Initial migration of [[ project.name ]], generated from the UML model by uml2fmw.
+#
+# Later changes to the models need new migrations (python manage.py makemigrations); commit them with the project.
+[% for module in app.initial_migration.modules | sort if module != 'timezone' %]
+import [[ module ]]
+[% endfor %]
+from django.db import migrations, models
+[% if 'timezone' in app.initial_migration.modules %]
+from django.utils import timezone
+[% endif %]
+
+
+class Migration(migrations.Migration):
+
+    initial = True
+
+    dependencies = []
+
+    operations = [
+[[ app.initial_migration.operations_source ]]
+    ]

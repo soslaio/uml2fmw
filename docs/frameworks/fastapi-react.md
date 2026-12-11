@@ -27,7 +27,6 @@ cd generated/<package>/backend
 python -m venv .venv
 source .venv/bin/activate                       # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-alembic revision --autogenerate -m "initial"    # creates the first migration
 alembic upgrade head                            # creates the tables (SQLite file backend/app.db)
 python -m app.manage create-admin admin         # first administrator (asks for a password)
 uvicorn app.main:app --reload
@@ -68,7 +67,7 @@ npm run dev
       routers/<model>.py endpoints of each model, each one checking the permission of its action
       security/          users, roles, sessions (auth.py), passwords (Argon2), permissions.py (generated from
                          the model), audit log, security headers, /api/auth, /api/users, /api/roles, /api/audit
-    migrations/          Alembic environment; versions/ is empty until the first autogenerate
+    migrations/          Alembic environment; versions/0001_initial.py creates the tables
     tests/               test_api.py: round trip and permissions of every model; test_security.py: sign-in,
                          sessions, CSRF, lockout, users, audit log, headers
   frontend/
@@ -176,6 +175,7 @@ and menu entries the user has no permission for are hidden. The page is served w
 
 ## Changing the models
 
+The first migration (`backend/migrations/versions/0001_initial.py`) comes with the application: commit it.
 After editing `backend/app/models.py` (or generating the application again from a changed UML model):
 
 ```bash

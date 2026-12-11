@@ -10,10 +10,11 @@ import secrets
 from ...mapping.python import docstring, method_source, py_literal
 from ...mapping.schema import Choices, Default, Entity, Field, Schema, format_literal
 from ...utils import pascal_case
+from .migration import InitialMigration
 
 #: Order of the keyword arguments in the generated code.
 OPTION_ORDER = ('to', 'on_delete', 'max_length', 'max_digits', 'decimal_places', 'choices', 'primary_key',
-                'unique', 'null', 'blank', 'default', 'editable', 'auto_now', 'auto_now_add', 'db_index',
+                'serialize', 'unique', 'null', 'blank', 'default', 'editable', 'auto_now', 'auto_now_add', 'db_index',
                 'db_column', 'db_table', 'upload_to', 'related_name', 'related_query_name', 'symmetrical',
                 'db_constraint', 'verbose_name', 'help_text', 'db_comment')
 SEARCHABLE_FIELDS = frozenset(['CharField', 'EmailField', 'SlugField', 'TextField'])
@@ -143,9 +144,28 @@ class DjangoModel(Entity):
         return missing.get(self.pk_converter, "'missing'")
 
     @property
+    def meta_options(self):
+        """Option -> value of the ``Meta`` class, written explicitly so that Django copies nothing from a parent.
+
+        A concrete model is ordered by its own ``ordering`` or the nearest ancestor's (the rule of every target) and
+        takes only its own names; abstract models keep their own options.
+        """
+        options = dict(self.meta_values)
+        if not self.is_abstract and self.ordering_names:
+            options['ordering'] = self.ordering_names
+        order = ('abstract', 'db_table', 'ordering', 'verbose_name', 'verbose_name_plural')
+        return dict((key, options[key]) for key in order if key in options)
+
+    @property
     def meta(self):
         """(option, Python source) of the Meta class."""
-        return [(key, py_literal(value)) for key, value in self.meta_values]
+        return [(key, py_literal(value)) for key, value in self.meta_options.items()]
+
+    @property
+    def has_meta(self):
+        """Whether the model has a ``class Meta``: always for a class inheriting from an abstract one, because
+        Django gives a model without it the whole ``Meta`` of its abstract parent, names included."""
+        return bool(self.meta_options) or any(a.is_abstract for a in self.ancestors)
 
     @property
     def str_body(self):
@@ -218,6 +238,11 @@ class DjangoApp(Schema):
         return modules
 
     @property
+    def initial_migration(self):
+        """The initial migration of the application (see :mod:`.migration`), None without concrete models."""
+        return InitialMigration(self) if self.concrete_models else None
+
+    @property
     def requirements(self):
         """Extra packages needed by the project."""
         return ['Pillow'] if self.uses_images else []
@@ -252,4 +277,5 @@ class DjangoApp(Schema):
 
 def template_context(project):
     """Variables available to the templates of the django scaffold."""
-    return {'app': DjangoApp(project)}
+    app = DjangoApp(project)
+    return {'app': app, 'file_expansions': {'+initial+': [('0001_initial', {})] if app.concrete_models else []}}

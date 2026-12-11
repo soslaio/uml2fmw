@@ -391,6 +391,15 @@ class Entity(object):
         return next((value for key, value in self.meta_values if key == option), default)
 
     @property
+    def ordering_names(self):
+        """Names of the fields the objects are ordered by: the own ``ordering``, else the nearest ancestor's."""
+        for entity in [self] + self.ancestors:
+            names = dict(entity.meta_values).get('ordering')
+            if names:
+                return list(names)
+        return []
+
+    @property
     def ancestors(self):
         result = []
         for parent in self.parents:
